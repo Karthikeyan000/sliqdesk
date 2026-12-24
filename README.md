@@ -59,6 +59,8 @@ flowchart LR
 | Query layer | Plain `pg` with typed, parameterized SQL | More explicit SQL to write, zero ORM abstraction to explain or debug. |
 | Tenant isolation | `org_id` on every business table + composite FKs | Slightly wider indexes and FKs, in exchange for database-enforced cross-tenant integrity. |
 | Password hashing | `argon2` (Argon2id) | Strong memory-hard hashing; uses `node:22-bookworm-slim` runtime image for reliable prebuilt binaries. |
+| Sessions & auth | Server-side sessions in Postgres, 32-byte random token in `HttpOnly`, `SameSite=Lax` cookie, SHA-256 hash stored | One DB lookup per authenticated request, in exchange for immediate revocation and live role/deactivation enforcement. |
+| CSRF & rate limiting | `Origin` check + JSON `Content-Type` on state-changing requests; in-memory per-IP limiter on signup/login | Zero extra infra for core build; Redis-backed distributed limiter deferred to Phase 9. |
 | Migrations | Numbered SQL files, each applied in a transaction | Simple, inspectable, atomic per file; no automatic down migrations. |
 | Real-time proxy | nginx `/api/events` with `proxy_buffering off` | Required so SSE frames flush immediately without buffering. |
 
@@ -67,15 +69,19 @@ flowchart LR
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/api/health` | Checks API and PostgreSQL connectivity |
+| `POST` | `/api/auth/signup` | Creates a new organization and its first Admin user, starts a session |
+| `POST` | `/api/auth/login` | Verifies credentials and starts a session (rate limited) |
+| `POST` | `/api/auth/logout` | Deletes the current session and clears the session cookie |
+| `GET` | `/api/auth/me` | Returns the authenticated user and live role |
 
-Auth, members, tickets, comments, and SSE endpoints will be added in Phases 2-5.
+Members, tickets, comments, and SSE endpoints will be added in Phases 3-5.
 
 ## Implementation status
 
 | Requirement | Status | Notes |
 | --- | --- | --- |
-| Scaffold, Docker Compose, migrations, lint, test runner | Done | Phase 1 complete: schema, transactional migrator, health endpoint, nginx proxy, lint/format/typecheck/tests. |
-| Signup, login, logout, sessions | Not done | Planned for Phase 2. |
+| Scaffold, Docker Compose, migrations, lint, test runner | Done | Verified with PostgreSQL 18, `migrate`, `api`, `worker`, `web`, and `argon2` inside Docker. |
+| Signup, login, logout, sessions | Done | Phase 2 complete: Argon2id, 32-byte SHA-256 hashed DB sessions, live role lookup, `Origin` + JSON guards, login/signup rate limit, unit tests. |
 | Members and RBAC permissions | Not done | Planned for Phase 3. |
 | Tickets, comments, transitions, filters, pagination | Not done | Planned for Phase 4. |
 | Real-time updates (SSE) | Not done | Planned for Phase 5 (nginx proxy already configured with buffering off). |
@@ -86,6 +92,7 @@ Auth, members, tickets, comments, and SSE endpoints will be added in Phases 2-5.
 ## Assumptions
 
 - Case-insensitive unique emails across the system (`UNIQUE (lower(email))`), since login uses email without an org selector.
+- `COOKIE_SECURE=false` by default so local Docker over `http://localhost:8080` works with no edits; set `COOKIE_SECURE=true` behind HTTPS.
 - Soft-deactivation (`deactivated_at`) on `users` preserves comment history when a member is removed.
 - `api` uses `node:22-bookworm-slim` instead of Alpine to keep `argon2` installs clean and fast in Docker.
 

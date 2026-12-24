@@ -5,6 +5,7 @@ import { loadConfig } from './config.js';
 import { createLogger } from './logger.js';
 
 const silentLogger = createLogger('silent');
+const CORS_ORIGIN = 'http://localhost:8080';
 
 describe('loadConfig', () => {
   it('parses valid configuration with defaults', () => {
@@ -12,6 +13,7 @@ describe('loadConfig', () => {
       DATABASE_URL: 'postgres://user:pass@localhost:5432/sliqdesk',
     });
     expect(config.PORT).toBe(3000);
+    expect(config.COOKIE_SECURE).toBe(false);
     expect(config.SLA_MINUTES).toBe(2);
     expect(config.SLA_POLL_SECONDS).toBe(10);
   });
@@ -29,6 +31,7 @@ describe('API shell', () => {
     const app = createApp({
       logger: silentLogger,
       checkHealth: async () => undefined,
+      corsOrigin: CORS_ORIGIN,
     });
 
     const res = await request(app).get('/api/health');
@@ -42,6 +45,7 @@ describe('API shell', () => {
       checkHealth: async () => {
         throw new Error('connection refused');
       },
+      corsOrigin: CORS_ORIGIN,
     });
 
     const res = await request(app).get('/api/health');
@@ -59,6 +63,7 @@ describe('API shell', () => {
     const app = createApp({
       logger: silentLogger,
       checkHealth: async () => undefined,
+      corsOrigin: CORS_ORIGIN,
     });
 
     const res = await request(app).get('/api/does-not-exist');
