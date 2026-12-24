@@ -2,15 +2,22 @@ import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { checkDatabase, createPool } from './db/pool.js';
 import { createLogger } from './logger.js';
+import { createAuthService } from './services/auth.service.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
   const logger = createLogger(config.LOG_LEVEL);
   const pool = createPool(config.DATABASE_URL);
+  const authService = createAuthService(pool, config.SESSION_TTL_HOURS);
 
   const app = createApp({
     logger,
     checkHealth: () => checkDatabase(pool),
+    corsOrigin: config.CORS_ORIGIN,
+    auth: {
+      authService,
+      cookieSecure: config.COOKIE_SECURE,
+    },
   });
 
   const server = app.listen(config.PORT, () => {

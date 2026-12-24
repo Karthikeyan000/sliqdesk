@@ -2,18 +2,24 @@ import cookieParser from 'cookie-parser';
 import express, { type Express } from 'express';
 import type pino from 'pino';
 import { createErrorHandler, notFoundHandler } from './errors.js';
+import { requireJsonContentType, requireSameOrigin } from './middleware/security.js';
+import { createAuthRouter, type AuthRouterOptions } from './routes/auth.routes.js';
 
 export interface AppDependencies {
   logger: pino.Logger;
   checkHealth: () => Promise<void>;
+  corsOrigin: string;
+  auth?: AuthRouterOptions;
 }
 
 export function createApp(deps: AppDependencies): Express {
   const app = express();
 
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
+  app.use(requireSameOrigin(deps.corsOrigin));
+  app.use(requireJsonContentType());
+  app.use(express.json({ limit: '1mb' }));
 
   app.use((req, res, next) => {
     const start = Date.now();
@@ -46,6 +52,10 @@ export function createApp(deps: AppDependencies): Express {
       });
     }
   });
+
+  if (deps.auth) {
+    app.use('/api/auth', createAuthRouter(deps.auth));
+  }
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(deps.logger));
