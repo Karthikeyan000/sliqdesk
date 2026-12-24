@@ -1,6 +1,7 @@
 import { loadConfig } from './config.js';
 import { checkDatabase, createPool } from './db/pool.js';
 import { createLogger } from './logger.js';
+import { flagOverdueTickets } from './services/sla.service.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -10,22 +11,54 @@ async function main(): Promise<void> {
   await checkDatabase(pool);
   logger.info(
     { slaMinutes: config.SLA_MINUTES, pollSeconds: config.SLA_POLL_SECONDS },
-    'sla worker started (polling loop will be added in Phase 6)',
+    'sla worker started',
   );
 
-  // Keep the process alive until Phase 6 adds the SLA polling interval.
-  const keepAlive = setInterval(() => {
-    // No-op heartbeat timer so Node does not exit immediately.
-  }, 60_000);
-
   let shuttingDown = false;
+  let inFlight: Promise<void> | null = null;
+
+  const runTick = async (): Promise<void> => {
+    if (shuttingDown || inFlight !== null) {
+      return;
+    }
+
+    inFlight = (async () => {
+      try {
+        const flagged = await flagOverdueTickets(pool);
+        if (flagged.length > 0) {
+          logger.info(
+            { count: flagged.length, ticketIds: flagged.map((t) => t.id) },
+            'flagged overdue tickets',
+          );
+        }
+      } catch (err) {
+        logger.error({ err }, 'sla worker tick failed');
+      } finally {
+        inFlight = null;
+      }
+    })();
+
+    await inFlight;
+  };
+
+  void runTick();
+
+  const timer = setInterval(() => {
+    void runTick();
+  }, config.SLA_POLL_SECONDS * 1000);
+
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) {
       return;
     }
     shuttingDown = true;
     logger.info({ signal }, 'shutting down worker');
-    clearInterval(keepAlive);
+    clearInterval(timer);
+
+    if (inFlight !== null) {
+      await inFlight;
+    }
+
     try {
       await pool.end();
       process.exit(0);
