@@ -5,6 +5,7 @@ import { createErrorHandler, notFoundHandler } from './errors.js';
 import { requireJsonContentType, requireSameOrigin } from './middleware/security.js';
 import { createAuthRouter, type AuthRouterOptions } from './routes/auth.routes.js';
 import { createMembersRouter, type MembersRouterOptions } from './routes/members.routes.js';
+import { createTicketsRouter, type TicketsRouterOptions } from './routes/tickets.routes.js';
 
 export interface AppDependencies {
   logger: pino.Logger;
@@ -12,6 +13,7 @@ export interface AppDependencies {
   corsOrigin: string;
   auth?: AuthRouterOptions;
   members?: MembersRouterOptions;
+  tickets?: TicketsRouterOptions;
 }
 
 export function createApp(deps: AppDependencies): Express {
@@ -61,6 +63,10 @@ export function createApp(deps: AppDependencies): Express {
 
   if (deps.members) {
     app.use('/api/members', createMembersRouter(deps.members));
+  }
+
+  if (deps.tickets) {
+    app.use('/api/tickets', createTicketsRouter(deps.tickets));
   }
 
   app.use(notFoundHandler);

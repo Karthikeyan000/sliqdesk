@@ -3,7 +3,9 @@ import { loadConfig } from './config.js';
 import { checkDatabase, createPool } from './db/pool.js';
 import { createLogger } from './logger.js';
 import { createAuthService } from './services/auth.service.js';
+import { createCommentsService } from './services/comments.service.js';
 import { createMembersService } from './services/members.service.js';
+import { createTicketsService } from './services/tickets.service.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -11,6 +13,8 @@ async function main(): Promise<void> {
   const pool = createPool(config.DATABASE_URL);
   const authService = createAuthService(pool, config.SESSION_TTL_HOURS);
   const membersService = createMembersService(pool);
+  const ticketsService = createTicketsService(pool, config.SLA_MINUTES);
+  const commentsService = createCommentsService(pool);
 
   const app = createApp({
     logger,
@@ -23,6 +27,11 @@ async function main(): Promise<void> {
     members: {
       authService,
       membersService,
+    },
+    tickets: {
+      authService,
+      ticketsService,
+      commentsService,
     },
   });
 

@@ -1,0 +1,204 @@
+import type pg from 'pg';
+import { AppError } from '../errors.js';
+import { canBeAssignee, canCreateTicket, canUpdateTicket } from '../permissions.js';
+import type { Queryable } from '../repositories/orgs.repo.js';
+import {
+  createTicket as createTicketRepo,
+  findTicketById,
+  listTickets as listTicketsRepo,
+  lockTicketById,
+  updateOpenTicket,
+  type PaginationInput,
+  type TicketFilters,
+} from '../repositories/tickets.repo.js';
+import { findActiveUserById } from '../repositories/users.repo.js';
+import { canTransitionStatus, computeSlaOnCreate, computeSlaOnUpdate } from '../tickets.rules.js';
+import type {
+  AuthContext,
+  PaginationMeta,
+  TicketPriority,
+  TicketRow,
+  TicketStatus,
+} from '../types.js';
+
+export interface CreateTicketInput {
+  title: string;
+  description: string;
+  priority: TicketPriority;
+  assigneeId?: string | null;
+}
+
+export interface UpdateTicketInput {
+  status?: TicketStatus;
+  priority?: TicketPriority;
+  assigneeId?: string | null;
+}
+
+export interface ListTicketsResponse {
+  tickets: TicketRow[];
+  pagination: PaginationMeta;
+}
+
+export interface TicketsService {
+  listTickets(
+    orgId: string,
+    filters: TicketFilters,
+    pagination: PaginationInput,
+  ): Promise<ListTicketsResponse>;
+  getTicket(orgId: string, ticketId: string): Promise<TicketRow>;
+  createTicket(actor: AuthContext, input: CreateTicketInput): Promise<TicketRow>;
+  updateTicket(actor: AuthContext, ticketId: string, input: UpdateTicketInput): Promise<TicketRow>;
+}
+
+async function assertValidAssignee(
+  orgId: string,
+  assigneeId: string,
+  db: Queryable,
+): Promise<void> {
+  const assignee = await findActiveUserById(orgId, assigneeId, db);
+  if (!assignee) {
+    throw new AppError(404, 'ASSIGNEE_NOT_FOUND', 'Assignee not found in this organization');
+  }
+  if (!canBeAssignee(assignee.role)) {
+    throw new AppError(400, 'INVALID_ASSIGNEE', 'Viewers cannot be assigned tickets');
+  }
+}
+
+export function createTicketsService(pool: pg.Pool, slaMinutes: number): TicketsService {
+  return {
+    async listTickets(
+      orgId: string,
+      filters: TicketFilters,
+      pagination: PaginationInput,
+    ): Promise<ListTicketsResponse> {
+      const { items, total } = await listTicketsRepo(orgId, filters, pagination, pool);
+      const totalPages = Math.max(1, Math.ceil(total / pagination.pageSize));
+      return {
+        tickets: items,
+        pagination: {
+          page: pagination.page,
+          pageSize: pagination.pageSize,
+          total,
+          totalPages,
+        },
+      };
+    },
+
+    async getTicket(orgId: string, ticketId: string): Promise<TicketRow> {
+      const ticket = await findTicketById(orgId, ticketId, pool);
+      if (!ticket) {
+        throw new AppError(404, 'TICKET_NOT_FOUND', 'Ticket not found');
+      }
+      return ticket;
+    },
+
+    async createTicket(actor: AuthContext, input: CreateTicketInput): Promise<TicketRow> {
+      if (!canCreateTicket(actor.role)) {
+        throw new AppError(403, 'FORBIDDEN', 'You do not have permission to create tickets');
+      }
+
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const assigneeId = input.assigneeId ?? null;
+        if (assigneeId !== null) {
+          await assertValidAssignee(actor.orgId, assigneeId, client);
+        }
+
+        const slaDueAt = computeSlaOnCreate(input.priority, new Date(), slaMinutes);
+        const ticket = await createTicketRepo(
+          actor.orgId,
+          {
+            title: input.title,
+            description: input.description,
+            priority: input.priority,
+            assigneeId,
+            createdBy: actor.userId,
+            slaDueAt,
+          },
+          client,
+        );
+        await client.query('COMMIT');
+        return ticket;
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+
+    async updateTicket(
+      actor: AuthContext,
+      ticketId: string,
+      input: UpdateTicketInput,
+    ): Promise<TicketRow> {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const existing = await lockTicketById(actor.orgId, ticketId, client);
+        if (!existing) {
+          throw new AppError(404, 'TICKET_NOT_FOUND', 'Ticket not found');
+        }
+
+        if (!canUpdateTicket(actor, existing)) {
+          throw new AppError(403, 'FORBIDDEN', 'You do not have permission to update this ticket');
+        }
+
+        if (existing.status === 'closed') {
+          throw new AppError(409, 'TICKET_CLOSED', 'Closed tickets cannot be modified');
+        }
+
+        const nextStatus = input.status ?? existing.status;
+        if (!canTransitionStatus(existing.status, nextStatus)) {
+          throw new AppError(
+            409,
+            'INVALID_STATUS_TRANSITION',
+            `Cannot transition ticket from ${existing.status} to ${nextStatus}`,
+          );
+        }
+
+        const nextPriority = input.priority ?? existing.priority;
+        const nextAssigneeId =
+          input.assigneeId !== undefined ? input.assigneeId : existing.assigneeId;
+
+        if (nextAssigneeId !== null && nextAssigneeId !== existing.assigneeId) {
+          await assertValidAssignee(actor.orgId, nextAssigneeId, client);
+        }
+
+        const slaDueAt = computeSlaOnUpdate({
+          currentStatus: existing.status,
+          currentPriority: existing.priority,
+          currentSlaDueAt: existing.slaDueAt,
+          nextStatus,
+          nextPriority,
+          now: new Date(),
+          slaMinutes,
+        });
+
+        const updated = await updateOpenTicket(
+          actor.orgId,
+          ticketId,
+          {
+            status: nextStatus,
+            priority: nextPriority,
+            assigneeId: nextAssigneeId,
+            slaDueAt,
+          },
+          client,
+        );
+        if (!updated) {
+          throw new AppError(409, 'TICKET_CLOSED', 'Closed tickets cannot be modified');
+        }
+
+        await client.query('COMMIT');
+        return updated;
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+  };
+}
