@@ -1,0 +1,87 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sliqdesk}
+      POSTGRES_USER: ${POSTGRES_USER:-sliqdesk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sliqdesk}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sliqdesk} -d ${POSTGRES_DB:-sliqdesk}"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    command: ["node", "dist/db/migrate.js"]
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgres://${POSTGRES_USER:-sliqdesk}:${POSTGRES_PASSWORD:-sliqdesk}@db:5432/${POSTGRES_DB:-sliqdesk}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      MIGRATIONS_DIR: /app/db/migrations
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgres://${POSTGRES_USER:-sliqdesk}:${POSTGRES_PASSWORD:-sliqdesk}@db:5432/${POSTGRES_DB:-sliqdesk}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
+      SLA_MINUTES: ${SLA_MINUTES:-2}
+      SLA_POLL_SECONDS: ${SLA_POLL_SECONDS:-10}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  worker:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    command: ["node", "dist/worker.js"]
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgres://${POSTGRES_USER:-sliqdesk}:${POSTGRES_PASSWORD:-sliqdesk}@db:5432/${POSTGRES_DB:-sliqdesk}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      SLA_MINUTES: ${SLA_MINUTES:-2}
+      SLA_POLL_SECONDS: ${SLA_POLL_SECONDS:-10}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
