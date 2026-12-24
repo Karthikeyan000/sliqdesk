@@ -1,4 +1,6 @@
 export type Role = 'admin' | 'agent' | 'viewer';
+export type TicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
+export type TicketPriority = 'low' | 'medium' | 'high' | 'urgent';
 
 export interface AuthContext {
   userId: string;
@@ -45,6 +47,41 @@ export interface PublicUser {
   email: string;
   name: string;
   role: Role;
+}
+
+export interface TicketRow {
+  id: string;
+  orgId: string;
+  title: string;
+  description: string;
+  status: TicketStatus;
+  priority: TicketPriority;
+  assigneeId: string | null;
+  assigneeName: string | null;
+  createdBy: string;
+  createdByName: string;
+  slaDueAt: Date | null;
+  overdueAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface CommentRow {
+  id: string;
+  orgId: string;
+  ticketId: string;
+  authorId: string;
+  authorName: string;
+  authorRole: Role;
+  body: string;
+  createdAt: Date;
+}
+
+export interface PaginationMeta {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
 }
 
 export function toPublicUser(
