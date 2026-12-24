@@ -42,13 +42,13 @@ flowchart LR
   Browser["Browser (React + Vite)"] --> Web["web (nginx :8080)"]
   Web -->|"/api/*"| API["api (Express :3000)"]
   Web -->|"/api/events (SSE, no buffering)"| API
-  API --> DB[("db (PostgreSQL 16)")]
+  API --> DB[("db (PostgreSQL 18)")]
   Worker["worker (SLA poller)"] --> DB
   Migrate["migrate (one-shot SQL runner)"] --> DB
 ```
 
 - **Routes -> Services -> Repositories**: HTTP/validation lives in routes, business rules and transactions in services, and parameterized SQL in repositories.
-- **Database**: PostgreSQL 16 with UUID primary keys, `timestamptz`, `CHECK` constraints, and composite foreign keys scoped by `org_id`.
+- **Database**: PostgreSQL 18 with UUID primary keys, `timestamptz`, `CHECK` constraints, and composite foreign keys scoped by `org_id`.
 - **Docker**: `api` and `worker` share the same image; `nginx` serves the React build and proxies `/api` with buffering disabled for `/api/events`.
 
 ## Key decisions
