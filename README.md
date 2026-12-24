@@ -101,7 +101,7 @@ flowchart LR
 | Tickets, comments, transitions, filters, pagination | Done | Phase 4 complete: pure `tickets.rules.ts`, org-scoped repos with joins (no N+1), `status <> 'closed'` race guard, filters + capped pagination, SLA deadline lifecycle, unit tests. |
 | Real-time updates (SSE) | Done | Phase 5 complete: transactional `pg_notify`, dedicated `LISTEN` client with reconnect, org-scoped `SseHub`, immediate stream close on logout/removal, unit tests. |
 | Background SLA worker | Done | Phase 6 complete: atomic `UPDATE ... RETURNING` poller emitting `ticket.overdue` in the same transaction, safe on restarts and multi-worker runs, graceful shutdown, unit tests. |
-| Frontend pages | Not done | Planned for Phase 7 (scaffold shows live `/api/health` status). |
+| Frontend pages | Done | Phase 7 complete: signup/login, ticket list with filters/pagination, ticket detail with comments and SLA banner, Admin members page, live SSE auto-refetch, role-aware controls, Ice Silver / Deep Aubergine / Marigold theme. |
 | Seed data | Not done | Planned for Phase 8. |
 
 ## Assumptions
