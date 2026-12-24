@@ -73,8 +73,12 @@ flowchart LR
 | `POST` | `/api/auth/login` | Verifies credentials and starts a session (rate limited) |
 | `POST` | `/api/auth/logout` | Deletes the current session and clears the session cookie |
 | `GET` | `/api/auth/me` | Returns the authenticated user and live role |
+| `GET` | `/api/members` | Lists active members in the organization (Admin only) |
+| `POST` | `/api/members` | Adds a member with a role and temporary password (Admin only) |
+| `PATCH` | `/api/members/:id` | Changes a member's role; guards last active Admin (Admin only) |
+| `DELETE` | `/api/members/:id` | Deactivates member, revokes sessions, unassigns non-closed tickets (Admin only) |
 
-Members, tickets, comments, and SSE endpoints will be added in Phases 3-5.
+Tickets, comments, and SSE endpoints will be added in Phases 4-5.
 
 ## Implementation status
 
@@ -82,7 +86,7 @@ Members, tickets, comments, and SSE endpoints will be added in Phases 3-5.
 | --- | --- | --- |
 | Scaffold, Docker Compose, migrations, lint, test runner | Done | Verified with PostgreSQL 18, `migrate`, `api`, `worker`, `web`, and `argon2` inside Docker. |
 | Signup, login, logout, sessions | Done | Phase 2 complete: Argon2id, 32-byte SHA-256 hashed DB sessions, live role lookup, `Origin` + JSON guards, login/signup rate limit, unit tests. |
-| Members and RBAC permissions | Not done | Planned for Phase 3. |
+| Members and RBAC permissions | Done | Phase 3 complete: pure `permissions.ts` matrix, Admin-only member endpoints, `FOR UPDATE` last-Admin guard, session revocation and ticket unassignment on removal, unit tests. |
 | Tickets, comments, transitions, filters, pagination | Not done | Planned for Phase 4. |
 | Real-time updates (SSE) | Not done | Planned for Phase 5 (nginx proxy already configured with buffering off). |
 | Background SLA worker | Not done | Planned for Phase 6 (worker container scaffold exists). |
