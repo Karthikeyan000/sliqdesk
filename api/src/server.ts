@@ -3,12 +3,14 @@ import { loadConfig } from './config.js';
 import { checkDatabase, createPool } from './db/pool.js';
 import { createLogger } from './logger.js';
 import { createAuthService } from './services/auth.service.js';
+import { createMembersService } from './services/members.service.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
   const logger = createLogger(config.LOG_LEVEL);
   const pool = createPool(config.DATABASE_URL);
   const authService = createAuthService(pool, config.SESSION_TTL_HOURS);
+  const membersService = createMembersService(pool);
 
   const app = createApp({
     logger,
@@ -17,6 +19,10 @@ async function main(): Promise<void> {
     auth: {
       authService,
       cookieSecure: config.COOKIE_SECURE,
+    },
+    members: {
+      authService,
+      membersService,
     },
   });
 
