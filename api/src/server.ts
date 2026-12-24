@@ -1,6 +1,8 @@
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { checkDatabase, createPool } from './db/pool.js';
+import { createPgEventListener } from './events/pg.listener.js';
+import { SseHub } from './events/sse.hub.js';
 import { createLogger } from './logger.js';
 import { createAuthService } from './services/auth.service.js';
 import { createCommentsService } from './services/comments.service.js';
@@ -11,6 +13,10 @@ async function main(): Promise<void> {
   const config = loadConfig();
   const logger = createLogger(config.LOG_LEVEL);
   const pool = createPool(config.DATABASE_URL);
+  const sseHub = new SseHub();
+  const eventListener = createPgEventListener(config.DATABASE_URL, sseHub, logger);
+  await eventListener.start();
+
   const authService = createAuthService(pool, config.SESSION_TTL_HOURS);
   const membersService = createMembersService(pool);
   const ticketsService = createTicketsService(pool, config.SLA_MINUTES);
@@ -33,6 +39,10 @@ async function main(): Promise<void> {
       ticketsService,
       commentsService,
     },
+    events: {
+      authService,
+      sseHub,
+    },
   });
 
   const server = app.listen(config.PORT, () => {
@@ -53,9 +63,15 @@ async function main(): Promise<void> {
     }, 10_000);
     forceTimer.unref();
 
+    sseHub.closeAll();
     server.close(async (closeErr) => {
       if (closeErr) {
         logger.error({ err: closeErr }, 'error closing http server');
+      }
+      try {
+        await eventListener.stop();
+      } catch (listenerErr) {
+        logger.error({ err: listenerErr }, 'error stopping pg event listener');
       }
       try {
         await pool.end();

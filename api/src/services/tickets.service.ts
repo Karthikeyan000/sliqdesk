@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import { AppError } from '../errors.js';
+import { publishEvent } from '../events/events.js';
 import { canBeAssignee, canCreateTicket, canUpdateTicket } from '../permissions.js';
 import type { Queryable } from '../repositories/orgs.repo.js';
 import {
@@ -118,6 +119,11 @@ export function createTicketsService(pool: pg.Pool, slaMinutes: number): Tickets
           },
           client,
         );
+        await publishEvent(client, {
+          type: 'ticket.created',
+          orgId: actor.orgId,
+          ticketId: ticket.id,
+        });
         await client.query('COMMIT');
         return ticket;
       } catch (err) {
@@ -191,6 +197,11 @@ export function createTicketsService(pool: pg.Pool, slaMinutes: number): Tickets
           throw new AppError(409, 'TICKET_CLOSED', 'Closed tickets cannot be modified');
         }
 
+        await publishEvent(client, {
+          type: 'ticket.updated',
+          orgId: actor.orgId,
+          ticketId: updated.id,
+        });
         await client.query('COMMIT');
         return updated;
       } catch (err) {

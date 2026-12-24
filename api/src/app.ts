@@ -4,6 +4,7 @@ import type pino from 'pino';
 import { createErrorHandler, notFoundHandler } from './errors.js';
 import { requireJsonContentType, requireSameOrigin } from './middleware/security.js';
 import { createAuthRouter, type AuthRouterOptions } from './routes/auth.routes.js';
+import { createEventsRouter, type EventsRouterOptions } from './routes/events.routes.js';
 import { createMembersRouter, type MembersRouterOptions } from './routes/members.routes.js';
 import { createTicketsRouter, type TicketsRouterOptions } from './routes/tickets.routes.js';
 
@@ -14,6 +15,7 @@ export interface AppDependencies {
   auth?: AuthRouterOptions;
   members?: MembersRouterOptions;
   tickets?: TicketsRouterOptions;
+  events?: EventsRouterOptions;
 }
 
 export function createApp(deps: AppDependencies): Express {
@@ -67,6 +69,10 @@ export function createApp(deps: AppDependencies): Express {
 
   if (deps.tickets) {
     app.use('/api/tickets', createTicketsRouter(deps.tickets));
+  }
+
+  if (deps.events) {
+    app.use('/api/events', createEventsRouter(deps.events));
   }
 
   app.use(notFoundHandler);

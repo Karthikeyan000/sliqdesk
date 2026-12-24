@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { hashPassword } from '../auth/passwords.js';
 import { AppError } from '../errors.js';
+import { publishEvent } from '../events/events.js';
 import { deleteSessionsByUserId } from '../repositories/sessions.repo.js';
 import {
   createUser,
@@ -85,6 +86,11 @@ export function createMembersService(pool: pg.Pool): MembersService {
           throw new AppError(404, 'MEMBER_NOT_FOUND', 'Member not found');
         }
 
+        await publishEvent(client, {
+          type: 'member.updated',
+          orgId,
+          userId: memberId,
+        });
         await client.query('COMMIT');
         return toPublicUser(updated);
       } catch (err) {
@@ -116,6 +122,11 @@ export function createMembersService(pool: pg.Pool): MembersService {
 
         await deleteSessionsByUserId(orgId, memberId, client);
         await unassignMemberOpenTickets(orgId, memberId, client);
+        await publishEvent(client, {
+          type: 'member.removed',
+          orgId,
+          userId: memberId,
+        });
         await client.query('COMMIT');
       } catch (err) {
         await client.query('ROLLBACK');

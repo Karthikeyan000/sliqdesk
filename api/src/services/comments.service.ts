@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import { AppError } from '../errors.js';
+import { publishEvent } from '../events/events.js';
 import { canAddComment } from '../permissions.js';
 import {
   createComment as createCommentRepo,
@@ -46,6 +47,12 @@ export function createCommentsService(pool: pg.Pool): CommentsService {
         const comment = await createCommentRepo(actor.orgId, ticketId, actor.userId, body, client);
         // Only Admin/Agent can comment, so every accepted comment clears SLA deadline and overdue flag.
         await clearTicketSlaOnComment(actor.orgId, ticketId, client);
+        await publishEvent(client, {
+          type: 'comment.created',
+          orgId: actor.orgId,
+          ticketId,
+          commentId: comment.id,
+        });
         await client.query('COMMIT');
         return comment;
       } catch (err) {

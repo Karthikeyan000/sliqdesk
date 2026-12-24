@@ -2,6 +2,7 @@ import type pg from 'pg';
 import { hashPassword, verifyPassword } from '../auth/passwords.js';
 import { generateSessionToken, hashSessionToken } from '../auth/tokens.js';
 import { AppError } from '../errors.js';
+import { publishEvent } from '../events/events.js';
 import { createOrganization } from '../repositories/orgs.repo.js';
 import {
   createSession,
@@ -118,7 +119,25 @@ export function createAuthService(pool: pg.Pool, sessionTtlHours: number): AuthS
         return;
       }
       const tokenHash = hashSessionToken(rawToken);
-      await deleteSessionByTokenHash(tokenHash, pool);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const session = await findSessionWithUser(tokenHash, client);
+        await deleteSessionByTokenHash(tokenHash, client);
+        if (session) {
+          await publishEvent(client, {
+            type: 'session.revoked',
+            orgId: session.orgId,
+            userId: session.userId,
+          });
+        }
+        await client.query('COMMIT');
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
     },
 
     async authenticate(rawToken: string | undefined): Promise<AuthContext | null> {
