@@ -88,3 +88,71 @@ export async function findActiveUserById(
   const row = result.rows[0];
   return row ? mapUser(row) : null;
 }
+
+export async function listMembers(orgId: string, db: Queryable): Promise<UserRow[]> {
+  const result = await db.query<RawUserRow>(
+    `SELECT id, org_id, email, name, role, deactivated_at, created_at
+     FROM users
+     WHERE org_id = $1 AND deactivated_at IS NULL
+     ORDER BY created_at ASC, id ASC`,
+    [orgId],
+  );
+  return result.rows.map(mapUser);
+}
+
+// Locks active admin rows for an org inside a transaction so concurrent
+// demote/remove requests cannot leave the organization without an Admin.
+export async function lockActiveAdmins(orgId: string, db: Queryable): Promise<string[]> {
+  const result = await db.query<{ id: string }>(
+    `SELECT id
+     FROM users
+     WHERE org_id = $1 AND role = 'admin' AND deactivated_at IS NULL
+     FOR UPDATE`,
+    [orgId],
+  );
+  return result.rows.map((row) => row.id);
+}
+
+export async function updateMemberRole(
+  orgId: string,
+  userId: string,
+  role: Role,
+  db: Queryable,
+): Promise<UserRow | null> {
+  const result = await db.query<RawUserRow>(
+    `UPDATE users
+     SET role = $3
+     WHERE org_id = $1 AND id = $2 AND deactivated_at IS NULL
+     RETURNING id, org_id, email, name, role, deactivated_at, created_at`,
+    [orgId, userId, role],
+  );
+  const row = result.rows[0];
+  return row ? mapUser(row) : null;
+}
+
+export async function deactivateMember(
+  orgId: string,
+  userId: string,
+  db: Queryable,
+): Promise<boolean> {
+  const result = await db.query(
+    `UPDATE users
+     SET deactivated_at = now()
+     WHERE org_id = $1 AND id = $2 AND deactivated_at IS NULL`,
+    [orgId, userId],
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
+export async function unassignMemberOpenTickets(
+  orgId: string,
+  userId: string,
+  db: Queryable,
+): Promise<void> {
+  await db.query(
+    `UPDATE tickets
+     SET assignee_id = NULL, updated_at = now()
+     WHERE org_id = $1 AND assignee_id = $2 AND status <> 'closed'`,
+    [orgId, userId],
+  );
+}
