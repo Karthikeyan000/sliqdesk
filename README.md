@@ -80,7 +80,7 @@ flowchart LR
 | Real-time updates | SSE + PostgreSQL `LISTEN`/`NOTIFY` inside the write transaction | Unidirectional (server to client) fits the requirement and works across multiple API instances without Redis. |
 | Background SLA | `sla_due_at` stored on `tickets`; separate `worker` runs one atomic `UPDATE ... RETURNING` | Survives restarts and avoids duplicate alerts across concurrent workers; slight delay up to `SLA_POLL_SECONDS`. |
 | Migrations | Numbered SQL files, each applied in a transaction | Simple, inspectable, atomic per file; no automatic down migrations. |
-| Frontend | React + Vite + CSS variables (Ice Silver, Deep Aubergine, Marigold) | Zero router or UI framework overhead; focuses on working flows and role-aware controls. |
+| Frontend | React + Vite + CSS variables (clean slate, navy, and blue palette matching the SD logo) | Zero router or UI framework overhead; focuses on working flows and role-aware controls. |
 
 ## API
 
@@ -114,7 +114,7 @@ All errors share one JSON shape: `{ "error": { "code", "message", "details" } }`
 | Tickets & comments (transitions, closed rule, filters, pagination) | Done | Pure `tickets.rules.ts`, SQL `status <> 'closed'` race guard, joins (no N+1), capped pagination. |
 | Real-time updates (SSE, org-scoped) | Done | Transactional `pg_notify`, dedicated `LISTEN` client with reconnect, stream close on logout/removal. |
 | Background SLA worker | Done | Atomic `UPDATE ... RETURNING` in separate `worker` container; emits `ticket.overdue` in same transaction. |
-| Frontend (auth, list, detail, comments, members, live updates) | Done | Role-aware controls, live SSE refetch and SLA alert banner, Ice Silver / Deep Aubergine / Marigold theme. |
+| Frontend (auth, list, detail, comments, members, live updates) | Done | Role-aware controls, collapsible icon sidebar with SD logo, live SSE refetch and SLA alert banner, slate/navy/blue helpdesk theme. |
 | Docker Compose one-command startup | Done | Tested from a fresh clone with `docker compose up -d --build --wait` and no `.env` file. |
 | Seed data (2 orgs, 3 roles each, sample tickets) | Done | Idempotent `api/src/db/seed.ts` runs automatically after migrations on startup. |
 | Unit tests & linting | Done | One command each (`npm test`, `npm run lint`, `npm run format:check`, `npm run typecheck`). |
