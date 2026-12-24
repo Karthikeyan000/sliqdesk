@@ -77,8 +77,14 @@ flowchart LR
 | `POST` | `/api/members` | Adds a member with a role and temporary password (Admin only) |
 | `PATCH` | `/api/members/:id` | Changes a member's role; guards last active Admin (Admin only) |
 | `DELETE` | `/api/members/:id` | Deactivates member, revokes sessions, unassigns non-closed tickets (Admin only) |
+| `GET` | `/api/tickets` | Lists org tickets with `status`, `priority`, `assigneeId` filters and capped pagination |
+| `POST` | `/api/tickets` | Creates a ticket (Admin/Agent); starts SLA clock for `high`/`urgent` |
+| `GET` | `/api/tickets/:id` | Views a ticket in the caller's org (`404` for other orgs) |
+| `PATCH` | `/api/tickets/:id` | Updates status/priority/assignee with transition, ownership, and closed-ticket guards |
+| `GET` | `/api/tickets/:id/comments` | Lists comments for a ticket in the caller's org |
+| `POST` | `/api/tickets/:id/comments` | Adds a comment (Admin/Agent), clearing SLA deadline and overdue flag |
 
-Tickets, comments, and SSE endpoints will be added in Phases 4-5.
+SSE endpoint will be added in Phase 5.
 
 ## Implementation status
 
@@ -87,7 +93,7 @@ Tickets, comments, and SSE endpoints will be added in Phases 4-5.
 | Scaffold, Docker Compose, migrations, lint, test runner | Done | Verified with PostgreSQL 18, `migrate`, `api`, `worker`, `web`, and `argon2` inside Docker. |
 | Signup, login, logout, sessions | Done | Phase 2 complete: Argon2id, 32-byte SHA-256 hashed DB sessions, live role lookup, `Origin` + JSON guards, login/signup rate limit, unit tests. |
 | Members and RBAC permissions | Done | Phase 3 complete: pure `permissions.ts` matrix, Admin-only member endpoints, `FOR UPDATE` last-Admin guard, session revocation and ticket unassignment on removal, unit tests. |
-| Tickets, comments, transitions, filters, pagination | Not done | Planned for Phase 4. |
+| Tickets, comments, transitions, filters, pagination | Done | Phase 4 complete: pure `tickets.rules.ts`, org-scoped repos with joins (no N+1), `status <> 'closed'` race guard, filters + capped pagination, SLA deadline lifecycle, unit tests. |
 | Real-time updates (SSE) | Not done | Planned for Phase 5 (nginx proxy already configured with buffering off). |
 | Background SLA worker | Not done | Planned for Phase 6 (worker container scaffold exists). |
 | Frontend pages | Not done | Planned for Phase 7 (scaffold shows live `/api/health` status). |
