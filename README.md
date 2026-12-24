@@ -33,7 +33,13 @@ npm test
 ```
 
 ### Trigger an SLA alert
-Not yet implemented (scheduled for Phase 6). Defaults will be `SLA_MINUTES=2` and `SLA_POLL_SECONDS=10`.
+Defaults are `SLA_MINUTES=2` and `SLA_POLL_SECONDS=10` (configurable via env).
+
+1. Create a ticket with priority `high` or `urgent` as an Admin or Agent.
+2. Do **not** add any comments to it.
+3. Wait up to `SLA_MINUTES` + `SLA_POLL_SECONDS` (about 2 minutes 10 seconds with defaults).
+4. The `worker` flags `overdue_at` atomically in PostgreSQL and emits `ticket.overdue` via `pg_notify` inside the same transaction, notifying connected org members over `/api/events`.
+5. Adding a comment as an Admin or Agent clears both `sla_due_at` and `overdue_at`.
 
 ## Architecture
 
@@ -94,7 +100,7 @@ flowchart LR
 | Members and RBAC permissions | Done | Phase 3 complete: pure `permissions.ts` matrix, Admin-only member endpoints, `FOR UPDATE` last-Admin guard, session revocation and ticket unassignment on removal, unit tests. |
 | Tickets, comments, transitions, filters, pagination | Done | Phase 4 complete: pure `tickets.rules.ts`, org-scoped repos with joins (no N+1), `status <> 'closed'` race guard, filters + capped pagination, SLA deadline lifecycle, unit tests. |
 | Real-time updates (SSE) | Done | Phase 5 complete: transactional `pg_notify`, dedicated `LISTEN` client with reconnect, org-scoped `SseHub`, immediate stream close on logout/removal, unit tests. |
-| Background SLA worker | Not done | Planned for Phase 6 (worker container scaffold exists). |
+| Background SLA worker | Done | Phase 6 complete: atomic `UPDATE ... RETURNING` poller emitting `ticket.overdue` in the same transaction, safe on restarts and multi-worker runs, graceful shutdown, unit tests. |
 | Frontend pages | Not done | Planned for Phase 7 (scaffold shows live `/api/health` status). |
 | Seed data | Not done | Planned for Phase 8. |
 
