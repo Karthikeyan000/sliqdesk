@@ -2,30 +2,16 @@ interface IconProps {
   size?: number;
 }
 
-export function SdLogo({ size = 32 }: IconProps) {
+export function SdLogo({ size = 34 }: IconProps) {
   return (
-    <svg
+    <img
+      src="/sd-logo.png"
+      alt="SliqDesk"
       width={size}
       height={size}
-      viewBox="0 0 36 36"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-    >
-      <rect width="36" height="36" rx="8" fill="#f2a900" />
-      <text
-        x="18"
-        y="23"
-        textAnchor="middle"
-        fill="#2d1e3e"
-        fontFamily="system-ui, -apple-system, 'Segoe UI', sans-serif"
-        fontSize="15"
-        fontWeight="800"
-        letterSpacing="0.5"
-      >
-        SD
-      </text>
-    </svg>
+      className="sd-logo-img"
+      style={{ width: size, height: size }}
+    />
   );
 }
 
