@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
+import { SdLogo } from '../components/Icons';
 import type { User } from '../types';
 
 interface AuthPageProps {
@@ -34,7 +35,10 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
 
   return (
     <main className="auth-card">
-      <h1>SliqDesk</h1>
+      <div className="auth-brand">
+        <SdLogo size={36} />
+        <h1>SliqDesk</h1>
+      </div>
       <p>
         {mode === 'login'
           ? 'Sign in to your organization support desk.'

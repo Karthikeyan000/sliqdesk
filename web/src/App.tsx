@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
+import { CollapseIcon, LogoutIcon, MembersIcon, SdLogo, TicketsIcon } from './components/Icons';
 import { AuthPage } from './pages/AuthPage';
 import { MembersPage } from './pages/MembersPage';
 import { TicketDetailPage } from './pages/TicketDetailPage';
@@ -14,6 +15,7 @@ export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [view, setView] = useState<View>({ page: 'tickets' });
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [ticketRefreshTick, setTicketRefreshTick] = useState(0);
   const [memberRefreshTick, setMemberRefreshTick] = useState(0);
   const [slaNotice, setSlaNotice] = useState<{ ticketId: string } | null>(null);
@@ -98,90 +100,141 @@ export function App() {
     );
   }
 
-  return (
-    <>
-      <header className="topbar">
-        <button type="button" className="topbar-brand" onClick={() => setView({ page: 'tickets' })}>
-          Sliq<span>Desk</span>
-        </button>
+  const pageTitle = view.page === 'members' ? 'Members' : 'Tickets';
 
-        <nav className="topbar-nav">
+  return (
+    <div className="app-shell">
+      <aside
+        className={`sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}
+        aria-label="Primary navigation"
+      >
+        <div className="sidebar-header">
           <button
             type="button"
-            className={`nav-btn ${view.page === 'tickets' || view.page === 'ticket' ? 'active' : ''}`}
+            className="sidebar-brand"
+            title="SliqDesk"
             onClick={() => setView({ page: 'tickets' })}
           >
-            Tickets
+            <SdLogo size={32} />
+            {!sidebarCollapsed && (
+              <span className="sidebar-brand-text">
+                Sliq<span>Desk</span>
+              </span>
+            )}
           </button>
+          <button
+            type="button"
+            className="sidebar-toggle"
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            onClick={() => setSidebarCollapsed((prev) => !prev)}
+          >
+            <CollapseIcon collapsed={sidebarCollapsed} />
+          </button>
+        </div>
+
+        <nav className="sidebar-nav">
+          <button
+            type="button"
+            className={`sidebar-item ${view.page === 'tickets' || view.page === 'ticket' ? 'active' : ''}`}
+            title="Tickets"
+            onClick={() => setView({ page: 'tickets' })}
+          >
+            <span className="sidebar-icon">
+              <TicketsIcon />
+            </span>
+            {!sidebarCollapsed && <span className="sidebar-label">Tickets</span>}
+          </button>
+
           {canManageMembers(user.role) && (
             <button
               type="button"
-              className={`nav-btn ${view.page === 'members' ? 'active' : ''}`}
+              className={`sidebar-item ${view.page === 'members' ? 'active' : ''}`}
+              title="Members"
               onClick={() => setView({ page: 'members' })}
             >
-              Members
+              <span className="sidebar-icon">
+                <MembersIcon />
+              </span>
+              {!sidebarCollapsed && <span className="sidebar-label">Members</span>}
             </button>
           )}
         </nav>
 
-        <div className="topbar-meta">
-          <span>{user.name}</span>
-          <span className="badge badge-role">{user.role}</span>
-          <button type="button" className="nav-btn" onClick={() => void handleLogout()}>
-            Log out
+        <div className="sidebar-footer">
+          <button
+            type="button"
+            className="sidebar-item sidebar-logout"
+            title="Log out"
+            onClick={() => void handleLogout()}
+          >
+            <span className="sidebar-icon">
+              <LogoutIcon />
+            </span>
+            {!sidebarCollapsed && <span className="sidebar-label">Log out</span>}
           </button>
         </div>
-      </header>
+      </aside>
 
-      <main className="container">
-        {slaNotice && (
-          <div className="alert alert-sla">
-            <span>
-              <strong>SLA Alert:</strong> A ticket in your organization is now overdue.
-            </span>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <button
-                type="button"
-                className="btn btn-accent"
-                onClick={() => {
-                  setView({ page: 'ticket', ticketId: slaNotice.ticketId });
-                  setSlaNotice(null);
-                }}
-              >
-                View ticket
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setSlaNotice(null)}
-              >
-                Dismiss
-              </button>
-            </div>
+      <div className="app-main">
+        <header className="topbar">
+          <div className="topbar-title">{pageTitle}</div>
+          <div className="topbar-meta">
+            <span>{user.name}</span>
+            <span className="badge badge-role">{user.role}</span>
           </div>
-        )}
+        </header>
 
-        {view.page === 'tickets' && (
-          <TicketsPage
-            user={user}
-            refreshTick={ticketRefreshTick}
-            onSelectTicket={(ticketId) => setView({ page: 'ticket', ticketId })}
-          />
-        )}
+        <main className="container">
+          {slaNotice && (
+            <div className="alert alert-sla">
+              <span>
+                <strong>SLA Alert:</strong> A ticket in your organization is now overdue.
+              </span>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  onClick={() => {
+                    setView({ page: 'ticket', ticketId: slaNotice.ticketId });
+                    setSlaNotice(null);
+                  }}
+                >
+                  View ticket
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setSlaNotice(null)}
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
 
-        {view.page === 'ticket' && (
-          <TicketDetailPage
-            user={user}
-            ticketId={view.ticketId}
-            refreshTick={ticketRefreshTick}
-            onBack={() => setView({ page: 'tickets' })}
-          />
-        )}
+          {view.page === 'tickets' && (
+            <TicketsPage
+              user={user}
+              refreshTick={ticketRefreshTick}
+              onSelectTicket={(ticketId) => setView({ page: 'ticket', ticketId })}
+            />
+          )}
 
-        {view.page === 'members' && canManageMembers(user.role) && (
-          <MembersPage refreshTick={memberRefreshTick} />
-        )}
-      </main>
-    </>
+          {view.page === 'ticket' && (
+            <TicketDetailPage
+              user={user}
+              ticketId={view.ticketId}
+              refreshTick={ticketRefreshTick}
+              onBack={() => setView({ page: 'tickets' })}
+            />
+          )}
+
+          {view.page === 'members' && canManageMembers(user.role) && (
+            <MembersPage refreshTick={memberRefreshTick} />
+          )}
+        </main>
+      </div>
+    </div>
   );
 }
