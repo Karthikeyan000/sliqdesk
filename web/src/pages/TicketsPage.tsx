@@ -21,9 +21,19 @@ export function TicketsPage({ user, refreshTick, onNewTicket, onSelectTicket }: 
   const [statusFilter, setStatusFilter] = useState<TicketStatus | ''>('');
   const [priorityFilter, setPriorityFilter] = useState<TicketPriority | ''>('');
   const [assigneeFilter, setAssigneeFilter] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearchQuery(searchInput.trim());
+      setPage(1);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
   const loadTickets = useCallback(async () => {
     setError(null);
@@ -32,6 +42,7 @@ export function TicketsPage({ user, refreshTick, onNewTicket, onSelectTicket }: 
         status: statusFilter || undefined,
         priority: priorityFilter || undefined,
         assigneeId: assigneeFilter || undefined,
+        search: searchQuery || undefined,
         page,
         pageSize: 10,
       });
@@ -42,7 +53,7 @@ export function TicketsPage({ user, refreshTick, onNewTicket, onSelectTicket }: 
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, priorityFilter, assigneeFilter, page]);
+  }, [statusFilter, priorityFilter, assigneeFilter, searchQuery, page]);
 
   useEffect(() => {
     void loadTickets();
@@ -63,6 +74,16 @@ export function TicketsPage({ user, refreshTick, onNewTicket, onSelectTicket }: 
 
       <div className="card">
         <div className="form-row" style={{ marginBottom: '1rem' }}>
+          <label className="search-field">
+            Search
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search title or description..."
+            />
+          </label>
+
           <label>
             Status
             <select

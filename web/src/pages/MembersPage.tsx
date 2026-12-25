@@ -10,8 +10,19 @@ interface MembersPageProps {
 
 export function MembersPage({ refreshTick, onNewMember, onSelectMember }: MembersPageProps) {
   const [members, setMembers] = useState<User[]>([]);
+  const [searchInput, setSearchInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const normalizedSearch = searchInput.trim().toLowerCase();
+  const visibleMembers = normalizedSearch
+    ? members.filter(
+        (m) =>
+          m.name.toLowerCase().includes(normalizedSearch) ||
+          m.email.toLowerCase().includes(normalizedSearch) ||
+          m.role.toLowerCase().includes(normalizedSearch),
+      )
+    : members;
 
   const loadMembers = useCallback(async () => {
     setError(null);
@@ -61,8 +72,22 @@ export function MembersPage({ refreshTick, onNewMember, onSelectMember }: Member
       {error && <div className="alert alert-error">{error}</div>}
 
       <div className="card">
+        <div className="form-row" style={{ marginBottom: '1rem' }}>
+          <label className="search-field">
+            Search
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search name, email, or role..."
+            />
+          </label>
+        </div>
+
         {loading ? (
           <p className="muted">Loading members...</p>
+        ) : visibleMembers.length === 0 ? (
+          <p className="muted">No members match your search.</p>
         ) : (
           <table>
             <thead>
@@ -74,7 +99,7 @@ export function MembersPage({ refreshTick, onNewMember, onSelectMember }: Member
               </tr>
             </thead>
             <tbody>
-              {members.map((member) => (
+              {visibleMembers.map((member) => (
                 <tr key={member.id}>
                   <td>
                     <button

@@ -244,12 +244,14 @@ describe('tickets and comments routes', () => {
     const cookie = `${SESSION_COOKIE_NAME}=agent-token`;
 
     const okRes = await request(app)
-      .get('/api/tickets?status=open&priority=high&assigneeId=unassigned&page=2&pageSize=10')
+      .get(
+        '/api/tickets?status=open&priority=high&assigneeId=unassigned&search=login&page=2&pageSize=10',
+      )
       .set('Cookie', cookie);
     expect(okRes.status).toBe(200);
     expect(ticketsService.listTickets).toHaveBeenCalledWith(
       ORG_A,
-      { status: 'open', priority: 'high', assigneeId: 'unassigned' },
+      { status: 'open', priority: 'high', assigneeId: 'unassigned', search: 'login' },
       { page: 2, pageSize: 10 },
     );
 

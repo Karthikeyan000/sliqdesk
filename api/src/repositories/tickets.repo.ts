@@ -51,6 +51,7 @@ export interface TicketFilters {
   status?: TicketStatus;
   priority?: TicketPriority;
   assigneeId?: string | 'unassigned';
+  search?: string;
 }
 
 export interface PaginationInput {
@@ -87,6 +88,12 @@ export async function listTickets(
   } else if (filters.assigneeId !== undefined) {
     params.push(filters.assigneeId);
     conditions.push(`t.assignee_id = $${params.length}`);
+  }
+
+  const trimmedSearch = filters.search?.trim();
+  if (trimmedSearch) {
+    params.push(`%${trimmedSearch}%`);
+    conditions.push(`(t.title ILIKE $${params.length} OR t.description ILIKE $${params.length})`);
   }
 
   const whereClause = conditions.join(' AND ');

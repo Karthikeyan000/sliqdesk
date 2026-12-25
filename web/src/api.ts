@@ -62,6 +62,7 @@ export interface TicketFiltersQuery {
   status?: TicketStatus;
   priority?: TicketPriority;
   assigneeId?: string;
+  search?: string;
   page?: number;
   pageSize?: number;
 }
@@ -108,6 +109,7 @@ export const api = {
     if (query.status) params.set('status', query.status);
     if (query.priority) params.set('priority', query.priority);
     if (query.assigneeId) params.set('assigneeId', query.assigneeId);
+    if (query.search) params.set('search', query.search);
     if (query.page) params.set('page', String(query.page));
     if (query.pageSize) params.set('pageSize', String(query.pageSize));
     const qs = params.toString();
