@@ -10,6 +10,7 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   DATABASE_URL: z.string().url(),
+  REDIS_URL: z.string().url().optional(),
   CORS_ORIGIN: z.string().url().default('http://localhost:8080'),
   SESSION_TTL_HOURS: z.coerce.number().int().positive().default(168),
   COOKIE_SECURE: booleanEnv,

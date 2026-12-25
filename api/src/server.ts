@@ -1,4 +1,5 @@
 import { createApp } from './app.js';
+import { connectRedisCache } from './cache/redis.js';
 import { loadConfig } from './config.js';
 import { checkDatabase, createPool } from './db/pool.js';
 import { createPgEventListener } from './events/pg.listener.js';
@@ -16,6 +17,7 @@ async function main(): Promise<void> {
   const config = loadConfig();
   const logger = createLogger(config.LOG_LEVEL);
   const pool = createPool(config.DATABASE_URL);
+  const cache = await connectRedisCache(config.REDIS_URL, logger);
   const sseHub = new SseHub();
   const eventListener = createPgEventListener(config.DATABASE_URL, sseHub, logger);
   await eventListener.start();
@@ -34,6 +36,7 @@ async function main(): Promise<void> {
     auth: {
       authService,
       cookieSecure: config.COOKIE_SECURE,
+      cache,
     },
     members: {
       authService,
@@ -54,11 +57,13 @@ async function main(): Promise<void> {
     },
     settings: {
       authService,
+      cache,
       ...settingsHandlers,
     },
     lookups: {
       authService,
       pool,
+      cache,
     },
     uploads: {
       authService,
@@ -93,6 +98,11 @@ async function main(): Promise<void> {
         await eventListener.stop();
       } catch (listenerErr) {
         logger.error({ err: listenerErr }, 'error stopping pg event listener');
+      }
+      try {
+        await cache.close();
+      } catch (cacheErr) {
+        logger.error({ err: cacheErr }, 'error closing redis cache');
       }
       try {
         await pool.end();

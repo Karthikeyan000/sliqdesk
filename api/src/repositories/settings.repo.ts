@@ -254,7 +254,9 @@ export async function getSlaPolicyForPriority(
     resolutionSlaMinutes: 240,
   };
   return {
-    firstResponseSlaMinutes: row?.first_response_sla_minutes ?? defaultMinutes,
+    firstResponseSlaMinutes:
+      row?.first_response_sla_minutes ??
+      (priority === 'urgent' ? defaultMinutes : fallback.firstResponseSlaMinutes),
     resolutionSlaMinutes: row?.resolution_sla_minutes ?? fallback.resolutionSlaMinutes,
     frtStopOnInProgress: row?.frt_stop_on_in_progress ?? true,
   };

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError, api } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { LogoLoader } from '../components/LogoLoader';
 import type { LookupRouteKind } from '../router';
 import type {
   AuditEntityType,
@@ -356,7 +357,7 @@ export function LookupsSettingsPage({
         </div>
 
         {loading ? (
-          <p className="muted">Loading...</p>
+          <LogoLoader label={`Loading ${activeTab}...`} />
         ) : activeTab === 'statuses' ? (
           visibleStatuses.length === 0 ? (
             <p className="muted">No statuses match your search.</p>

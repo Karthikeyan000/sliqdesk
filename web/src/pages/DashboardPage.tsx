@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
+import { LogoLoader } from '../components/LogoLoader';
 import { canManageMembers } from '../permissions';
 import type { DashboardData, User } from '../types';
 
@@ -265,7 +266,7 @@ export function DashboardPage({ user, refreshTick }: DashboardPageProps) {
       {error && <div className="alert alert-error">{error}</div>}
 
       {loading || !data ? (
-        <p className="muted">Loading dashboard...</p>
+        <LogoLoader label="Loading dashboard..." />
       ) : (
         <>
           <div className="kpi-grid">

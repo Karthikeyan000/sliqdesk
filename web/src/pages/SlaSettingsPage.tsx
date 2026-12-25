@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { LogoLoader } from '../components/LogoLoader';
 import { useLookups } from '../useLookups';
 import type {
   ClockStopStatus,
@@ -167,7 +168,7 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
         </p>
 
         {loading ? (
-          <p className="muted">Loading settings...</p>
+          <LogoLoader label="Loading SLA settings..." />
         ) : (
           <table>
             <thead>

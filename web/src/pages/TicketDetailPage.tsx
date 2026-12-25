@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { LogoLoader } from '../components/LogoLoader';
 import { RichText } from '../components/RichText';
 import { RichTextEditor } from '../components/RichTextEditor';
 import { allowedNextStatuses, canAddComment, canUpdateTicket } from '../permissions';
@@ -268,7 +269,7 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
   };
 
   if (loading) {
-    return <p className="muted">Loading ticket...</p>;
+    return <LogoLoader label="Loading ticket..." />;
   }
 
   if (!ticket) {
@@ -415,6 +416,10 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
                           h.details.to === 'closed')),
                   );
                   const stoppedMs = stopEntry ? new Date(stopEntry.createdAt).getTime() : null;
+                  const hasResponseOrStop = comments.length > 0 || stopEntry !== undefined;
+                  if (!hasResponseOrStop) {
+                    return <span className="badge badge-status-closed">Not active</span>;
+                  }
                   const label =
                     ticket.status === 'in_progress' ||
                     ticket.status === 'resolved' ||

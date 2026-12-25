@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express';
+import type { CacheClient } from '../cache/redis.js';
 import { AppError } from '../errors.js';
 
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -69,6 +70,8 @@ export function requireSameOrigin(allowedOrigin: string): RequestHandler {
 export interface RateLimitOptions {
   windowMs: number;
   max: number;
+  prefix?: string;
+  cache?: CacheClient;
   now?: () => number;
 }
 
@@ -80,26 +83,55 @@ interface Bucket {
 export function createRateLimiter(options: RateLimitOptions): RequestHandler {
   const buckets = new Map<string, Bucket>();
   const now = options.now ?? Date.now;
+  const windowSeconds = Math.max(1, Math.ceil(options.windowMs / 1000));
+  const prefix = options.prefix ?? 'rl';
 
   return (req, res, next) => {
-    const currentTime = now();
-    const key = req.ip ?? req.socket.remoteAddress ?? 'unknown';
-    const existing = buckets.get(key);
+    const ip = req.ip ?? req.socket.remoteAddress ?? 'unknown';
+    const redisKey = `${prefix}:${ip}`;
 
-    if (!existing || existing.resetAt <= currentTime) {
-      buckets.set(key, { count: 1, resetAt: currentTime + options.windowMs });
+    const applyInMemory = () => {
+      const currentTime = now();
+      const existing = buckets.get(ip);
+
+      if (!existing || existing.resetAt <= currentTime) {
+        buckets.set(ip, { count: 1, resetAt: currentTime + options.windowMs });
+        next();
+        return;
+      }
+
+      if (existing.count >= options.max) {
+        const retryAfterSeconds = Math.max(1, Math.ceil((existing.resetAt - currentTime) / 1000));
+        res.setHeader('Retry-After', String(retryAfterSeconds));
+        next(new AppError(429, 'RATE_LIMITED', 'Too many requests, please try again later'));
+        return;
+      }
+
+      existing.count += 1;
       next();
+    };
+
+    if (!options.cache) {
+      applyInMemory();
       return;
     }
 
-    if (existing.count >= options.max) {
-      const retryAfterSeconds = Math.max(1, Math.ceil((existing.resetAt - currentTime) / 1000));
-      res.setHeader('Retry-After', String(retryAfterSeconds));
-      next(new AppError(429, 'RATE_LIMITED', 'Too many requests, please try again later'));
-      return;
-    }
-
-    existing.count += 1;
-    next();
+    options.cache
+      .incrementWithTtl(redisKey, windowSeconds)
+      .then((result) => {
+        if (!result) {
+          applyInMemory();
+          return;
+        }
+        if (result.count > options.max) {
+          res.setHeader('Retry-After', String(result.ttlSeconds));
+          next(new AppError(429, 'RATE_LIMITED', 'Too many requests, please try again later'));
+          return;
+        }
+        next();
+      })
+      .catch(() => {
+        applyInMemory();
+      });
   };
 }
