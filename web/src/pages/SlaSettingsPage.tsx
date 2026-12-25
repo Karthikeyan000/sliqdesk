@@ -1,21 +1,35 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
-import type { OrgSettingsHistoryItem, PaginationMeta } from '../types';
+import type {
+  OrgSettingsHistoryItem,
+  OrgSlaPolicy,
+  PaginationMeta,
+  TicketPriority,
+} from '../types';
 
 interface SlaSettingsPageProps {
   onBack: () => void;
 }
 
+interface DraftValues {
+  firstResponseSlaMinutes: string;
+  resolutionSlaMinutes: string;
+}
+
 export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
-  const [firstResponseMinutes, setFirstResponseMinutes] = useState('2');
-  const [resolutionMinutes, setResolutionMinutes] = useState('60');
-  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [policies, setPolicies] = useState<OrgSlaPolicy[]>([]);
+  const [drafts, setDrafts] = useState<Record<TicketPriority, DraftValues>>({
+    urgent: { firstResponseSlaMinutes: '2', resolutionSlaMinutes: '30' },
+    high: { firstResponseSlaMinutes: '5', resolutionSlaMinutes: '60' },
+    medium: { firstResponseSlaMinutes: '30', resolutionSlaMinutes: '240' },
+    low: { firstResponseSlaMinutes: '60', resolutionSlaMinutes: '480' },
+  });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [pendingPriority, setPendingPriority] = useState<TicketPriority | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   const [history, setHistory] = useState<OrgSettingsHistoryItem[]>([]);
   const [historyPage, setHistoryPage] = useState(1);
@@ -30,11 +44,19 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
     setError(null);
     try {
       const result = await api.getSettings();
-      setFirstResponseMinutes(String(result.settings.firstResponseSlaMinutes));
-      setResolutionMinutes(String(result.settings.resolutionSlaMinutes));
-      setUpdatedAt(result.settings.updatedAt);
+      setPolicies(result.policies);
+      setDrafts((prev) => {
+        const next = { ...prev };
+        for (const p of result.policies) {
+          next[p.priority] = {
+            firstResponseSlaMinutes: String(p.firstResponseSlaMinutes),
+            resolutionSlaMinutes: String(p.resolutionSlaMinutes),
+          };
+        }
+        return next;
+      });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to load settings');
+      setError(err instanceof ApiError ? err.message : 'Failed to load SLA settings');
     } finally {
       setLoading(false);
     }
@@ -46,7 +68,7 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
       setHistory(result.history);
       setHistoryPagination(result.pagination);
     } catch {
-      // Keep existing history view if history fetch fails transiently.
+      // Keep current history list if fetch fails transiently.
     }
   }, []);
 
@@ -58,35 +80,41 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
     void loadHistory(historyPage);
   }, [loadHistory, historyPage]);
 
-  const handleSubmit = (evt: FormEvent) => {
-    evt.preventDefault();
-    setError(null);
-    setSavedNotice(false);
-    setConfirmOpen(true);
+  const updateDraft = (priority: TicketPriority, field: keyof DraftValues, value: string) => {
+    setDrafts((prev) => ({
+      ...prev,
+      [priority]: {
+        ...prev[priority],
+        [field]: value,
+      },
+    }));
   };
 
   const confirmSave = async () => {
+    if (!pendingPriority) return;
+    const draft = drafts[pendingPriority];
     setError(null);
+    setSavedNotice(null);
     setSaving(true);
     try {
-      const result = await api.updateSettings({
-        firstResponseSlaMinutes: Number(firstResponseMinutes),
-        resolutionSlaMinutes: Number(resolutionMinutes),
+      await api.updateSlaPolicy(pendingPriority, {
+        firstResponseSlaMinutes: Number(draft.firstResponseSlaMinutes),
+        resolutionSlaMinutes: Number(draft.resolutionSlaMinutes),
       });
-      setFirstResponseMinutes(String(result.settings.firstResponseSlaMinutes));
-      setResolutionMinutes(String(result.settings.resolutionSlaMinutes));
-      setUpdatedAt(result.settings.updatedAt);
-      setConfirmOpen(false);
-      setSavedNotice(true);
+      setSavedNotice(`${pendingPriority.toUpperCase()} SLA settings saved.`);
+      setPendingPriority(null);
+      await loadSettings();
       setHistoryPage(1);
       await loadHistory(1);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to save settings');
-      setConfirmOpen(false);
+      setError(err instanceof ApiError ? err.message : 'Failed to save SLA settings');
+      setPendingPriority(null);
     } finally {
       setSaving(false);
     }
   };
+
+  const pendingDraft = pendingPriority ? drafts[pendingPriority] : null;
 
   return (
     <section>
@@ -98,60 +126,78 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
-      {savedNotice && <div className="alert alert-success">SLA settings saved.</div>}
+      {savedNotice && <div className="alert alert-success">{savedNotice}</div>}
 
       <div className="card">
         <p className="muted" style={{ marginTop: 0 }}>
-          Configure SLA targets used for new and escalated <strong>high</strong> /{' '}
-          <strong>urgent</strong> tickets.
+          Configure First Response and Resolution SLA targets separately for each ticket priority.
         </p>
 
         {loading ? (
           <p className="muted">Loading settings...</p>
         ) : (
-          <form className="form-grid" onSubmit={handleSubmit} style={{ maxWidth: 420 }}>
-            <label>
-              First Response SLA (minutes)
-              <input
-                type="number"
-                required
-                min={1}
-                max={10080}
-                value={firstResponseMinutes}
-                onChange={(e) => setFirstResponseMinutes(e.target.value)}
-              />
-              <span className="muted">
-                Time allowed before the first Admin or Agent comment on a high/urgent ticket.
-              </span>
-            </label>
-
-            <label>
-              Resolution SLA (minutes)
-              <input
-                type="number"
-                required
-                min={1}
-                max={43200}
-                value={resolutionMinutes}
-                onChange={(e) => setResolutionMinutes(e.target.value)}
-              />
-              <span className="muted">
-                Target total time to resolve or close a high/urgent ticket.
-              </span>
-            </label>
-
-            <div className="form-row">
-              <button className="btn" type="submit" disabled={saving}>
-                Save SLA settings
-              </button>
-            </div>
-
-            {updatedAt && (
-              <p className="muted" style={{ marginBottom: 0 }}>
-                Last updated: {new Date(updatedAt).toLocaleString()}
-              </p>
-            )}
-          </form>
+          <table>
+            <thead>
+              <tr>
+                <th>Priority</th>
+                <th>First Response SLA (min)</th>
+                <th>Resolution SLA (min)</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {policies.map((policy) => {
+                const draft = drafts[policy.priority];
+                return (
+                  <tr key={policy.priority}>
+                    <td>
+                      <span className={`badge badge-priority-${policy.priority}`}>
+                        {policy.priority}
+                      </span>
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        min={1}
+                        max={10080}
+                        style={{ width: 120 }}
+                        value={draft.firstResponseSlaMinutes}
+                        onChange={(e) =>
+                          updateDraft(policy.priority, 'firstResponseSlaMinutes', e.target.value)
+                        }
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        min={1}
+                        max={43200}
+                        style={{ width: 120 }}
+                        value={draft.resolutionSlaMinutes}
+                        onChange={(e) =>
+                          updateDraft(policy.priority, 'resolutionSlaMinutes', e.target.value)
+                        }
+                      />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={saving}
+                        onClick={() => {
+                          setError(null);
+                          setSavedNotice(null);
+                          setPendingPriority(policy.priority);
+                        }}
+                      >
+                        Save
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         )}
       </div>
 
@@ -167,6 +213,7 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
               <thead>
                 <tr>
                   <th>Date</th>
+                  <th>Priority</th>
                   <th>Changed By</th>
                   <th>First Response SLA</th>
                   <th>Resolution SLA</th>
@@ -176,6 +223,15 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
                 {history.map((item) => (
                   <tr key={item.id}>
                     <td>{new Date(item.createdAt).toLocaleString()}</td>
+                    <td>
+                      {item.priority ? (
+                        <span className={`badge badge-priority-${item.priority}`}>
+                          {item.priority}
+                        </span>
+                      ) : (
+                        <span className="badge">all</span>
+                      )}
+                    </td>
                     <td>
                       {item.actorName ?? 'System'}
                       {item.actorRole && (
@@ -229,12 +285,16 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
       </div>
 
       <ConfirmModal
-        open={confirmOpen}
-        title="Save SLA settings?"
-        message={`Set First Response SLA to ${firstResponseMinutes} minutes and Resolution SLA to ${resolutionMinutes} minutes?`}
-        confirmLabel="Save settings"
+        open={pendingPriority !== null}
+        title={pendingPriority ? `Save ${pendingPriority.toUpperCase()} SLA?` : 'Save SLA?'}
+        message={
+          pendingPriority && pendingDraft
+            ? `Set ${pendingPriority.toUpperCase()} First Response SLA to ${pendingDraft.firstResponseSlaMinutes} minutes and Resolution SLA to ${pendingDraft.resolutionSlaMinutes} minutes?`
+            : ''
+        }
+        confirmLabel="Save"
         busy={saving}
-        onCancel={() => setConfirmOpen(false)}
+        onCancel={() => setPendingPriority(null)}
         onConfirm={() => void confirmSave()}
       />
     </section>

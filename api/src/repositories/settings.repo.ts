@@ -1,15 +1,16 @@
 import type pg from 'pg';
-import type { PaginationMeta, Role } from '../types.js';
+import type { PaginationMeta, Role, TicketPriority } from '../types.js';
 import type { Queryable } from './orgs.repo.js';
 
-export interface OrgSettings {
+export interface OrgSlaPolicy {
   orgId: string;
+  priority: TicketPriority;
   firstResponseSlaMinutes: number;
   resolutionSlaMinutes: number;
   updatedAt: Date;
 }
 
-export interface UpdateOrgSettingsInput {
+export interface UpdateOrgSlaPolicyInput {
   firstResponseSlaMinutes: number;
   resolutionSlaMinutes: number;
 }
@@ -17,6 +18,7 @@ export interface UpdateOrgSettingsInput {
 export interface OrgSettingsHistoryRow {
   id: string;
   orgId: string;
+  priority: TicketPriority | null;
   actorId: string | null;
   actorName: string | null;
   actorRole: Role | null;
@@ -32,8 +34,9 @@ export interface SettingsHistoryResponse {
   pagination: PaginationMeta;
 }
 
-interface RawSettingsRow {
+interface RawPolicyRow {
   org_id: string;
+  priority: TicketPriority;
   first_response_sla_minutes: number;
   resolution_sla_minutes: number;
   updated_at: Date;
@@ -42,6 +45,7 @@ interface RawSettingsRow {
 interface RawHistoryRow {
   id: string;
   org_id: string;
+  priority: TicketPriority | null;
   actor_id: string | null;
   actor_name: string | null;
   actor_role: Role | null;
@@ -52,43 +56,83 @@ interface RawHistoryRow {
   created_at: Date;
 }
 
-const DEFAULT_RESOLUTION_SLA_MINUTES = 60;
+const PRIORITY_ORDER: TicketPriority[] = ['urgent', 'high', 'medium', 'low'];
 
-export async function getOrgSettings(
+const DEFAULT_POLICIES: Record<
+  TicketPriority,
+  { firstResponseSlaMinutes: number; resolutionSlaMinutes: number }
+> = {
+  urgent: { firstResponseSlaMinutes: 2, resolutionSlaMinutes: 30 },
+  high: { firstResponseSlaMinutes: 5, resolutionSlaMinutes: 60 },
+  medium: { firstResponseSlaMinutes: 30, resolutionSlaMinutes: 240 },
+  low: { firstResponseSlaMinutes: 60, resolutionSlaMinutes: 480 },
+};
+
+export async function getOrgSlaPolicies(
   orgId: string,
-  defaultFirstResponseMinutes: number,
+  defaultHighUrgentFirstResponseMinutes: number,
   db: Queryable,
-): Promise<OrgSettings> {
-  const result = await db.query<RawSettingsRow>(
-    `SELECT org_id, first_response_sla_minutes, resolution_sla_minutes, updated_at
-     FROM organization_settings
+): Promise<OrgSlaPolicy[]> {
+  const result = await db.query<RawPolicyRow>(
+    `SELECT org_id, priority, first_response_sla_minutes, resolution_sla_minutes, updated_at
+     FROM organization_sla_policies
      WHERE org_id = $1`,
     [orgId],
   );
-  const row = result.rows[0];
-  if (!row) {
+
+  const byPriority = new Map<TicketPriority, OrgSlaPolicy>();
+  for (const row of result.rows) {
+    byPriority.set(row.priority, {
+      orgId: row.org_id,
+      priority: row.priority,
+      firstResponseSlaMinutes: row.first_response_sla_minutes,
+      resolutionSlaMinutes: row.resolution_sla_minutes,
+      updatedAt: row.updated_at,
+    });
+  }
+
+  return PRIORITY_ORDER.map((priority) => {
+    const existing = byPriority.get(priority);
+    if (existing) {
+      return existing;
+    }
+    const fallback = DEFAULT_POLICIES[priority];
     return {
       orgId,
-      firstResponseSlaMinutes: defaultFirstResponseMinutes,
-      resolutionSlaMinutes: DEFAULT_RESOLUTION_SLA_MINUTES,
+      priority,
+      firstResponseSlaMinutes:
+        priority === 'urgent'
+          ? defaultHighUrgentFirstResponseMinutes
+          : fallback.firstResponseSlaMinutes,
+      resolutionSlaMinutes: fallback.resolutionSlaMinutes,
       updatedAt: new Date(),
     };
-  }
-  return {
-    orgId: row.org_id,
-    firstResponseSlaMinutes: row.first_response_sla_minutes,
-    resolutionSlaMinutes: row.resolution_sla_minutes,
-    updatedAt: row.updated_at,
-  };
+  });
 }
 
-export async function updateOrgSettingsWithHistory(
+export async function getFirstResponseSlaForPriority(
+  orgId: string,
+  priority: TicketPriority,
+  defaultMinutes: number,
+  db: Queryable,
+): Promise<number> {
+  const result = await db.query<{ first_response_sla_minutes: number }>(
+    `SELECT first_response_sla_minutes
+     FROM organization_sla_policies
+     WHERE org_id = $1 AND priority = $2`,
+    [orgId, priority],
+  );
+  return result.rows[0]?.first_response_sla_minutes ?? defaultMinutes;
+}
+
+export async function updateOrgSlaPolicyWithHistory(
   orgId: string,
   actorId: string,
-  input: UpdateOrgSettingsInput,
-  defaultFirstResponseMinutes: number,
+  priority: TicketPriority,
+  input: UpdateOrgSlaPolicyInput,
+  defaultHighUrgentFirstResponseMinutes: number,
   pool: pg.Pool,
-): Promise<OrgSettings> {
+): Promise<OrgSlaPolicy> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -97,44 +141,52 @@ export async function updateOrgSettingsWithHistory(
       resolution_sla_minutes: number;
     }>(
       `SELECT first_response_sla_minutes, resolution_sla_minutes
-       FROM organization_settings
-       WHERE org_id = $1
+       FROM organization_sla_policies
+       WHERE org_id = $1 AND priority = $2
        FOR UPDATE`,
-      [orgId],
+      [orgId, priority],
     );
     const prev = prevResult.rows[0];
+    const fallback = DEFAULT_POLICIES[priority];
 
-    const result = await client.query<RawSettingsRow>(
-      `INSERT INTO organization_settings (org_id, first_response_sla_minutes, resolution_sla_minutes, updated_at)
-       VALUES ($1, $2, $3, now())
-       ON CONFLICT (org_id) DO UPDATE
+    const result = await client.query<RawPolicyRow>(
+      `INSERT INTO organization_sla_policies (
+         org_id, priority, first_response_sla_minutes, resolution_sla_minutes, updated_at
+       )
+       VALUES ($1, $2, $3, $4, now())
+       ON CONFLICT (org_id, priority) DO UPDATE
          SET first_response_sla_minutes = EXCLUDED.first_response_sla_minutes,
              resolution_sla_minutes = EXCLUDED.resolution_sla_minutes,
              updated_at = now()
-       RETURNING org_id, first_response_sla_minutes, resolution_sla_minutes, updated_at`,
-      [orgId, input.firstResponseSlaMinutes, input.resolutionSlaMinutes],
+       RETURNING org_id, priority, first_response_sla_minutes, resolution_sla_minutes, updated_at`,
+      [orgId, priority, input.firstResponseSlaMinutes, input.resolutionSlaMinutes],
     );
     const row = result.rows[0];
     if (!row) {
-      throw new Error('Failed to save organization settings');
+      throw new Error('Failed to save SLA policy');
     }
 
     await client.query(
       `INSERT INTO organization_settings_history (
          org_id,
+         priority,
          actor_id,
          previous_first_response_sla_minutes,
          first_response_sla_minutes,
          previous_resolution_sla_minutes,
          resolution_sla_minutes
        )
-       VALUES ($1, $2, $3, $4, $5, $6)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [
         orgId,
+        priority,
         actorId,
-        prev?.first_response_sla_minutes ?? defaultFirstResponseMinutes,
+        prev?.first_response_sla_minutes ??
+          (priority === 'urgent'
+            ? defaultHighUrgentFirstResponseMinutes
+            : fallback.firstResponseSlaMinutes),
         input.firstResponseSlaMinutes,
-        prev?.resolution_sla_minutes ?? DEFAULT_RESOLUTION_SLA_MINUTES,
+        prev?.resolution_sla_minutes ?? fallback.resolutionSlaMinutes,
         input.resolutionSlaMinutes,
       ],
     );
@@ -142,6 +194,7 @@ export async function updateOrgSettingsWithHistory(
     await client.query('COMMIT');
     return {
       orgId: row.org_id,
+      priority: row.priority,
       firstResponseSlaMinutes: row.first_response_sla_minutes,
       resolutionSlaMinutes: row.resolution_sla_minutes,
       updatedAt: row.updated_at,
@@ -167,7 +220,7 @@ export async function listOrgSettingsHistory(
   const offset = (pagination.page - 1) * pagination.pageSize;
 
   const result = await db.query<RawHistoryRow>(
-    `SELECT h.id, h.org_id, h.actor_id,
+    `SELECT h.id, h.org_id, h.priority, h.actor_id,
             u.name AS actor_name, u.role AS actor_role,
             h.previous_first_response_sla_minutes,
             h.first_response_sla_minutes,
@@ -186,6 +239,7 @@ export async function listOrgSettingsHistory(
     history: result.rows.map((row) => ({
       id: row.id,
       orgId: row.org_id,
+      priority: row.priority,
       actorId: row.actor_id,
       actorName: row.actor_name,
       actorRole: row.actor_role,

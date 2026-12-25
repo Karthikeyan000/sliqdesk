@@ -90,8 +90,9 @@ export interface AssigneeMetric {
   breached: number;
 }
 
-export interface OrgSettings {
+export interface OrgSlaPolicy {
   orgId: string;
+  priority: TicketPriority;
   firstResponseSlaMinutes: number;
   resolutionSlaMinutes: number;
   updatedAt: string;
@@ -100,6 +101,7 @@ export interface OrgSettings {
 export interface OrgSettingsHistoryItem {
   id: string;
   orgId: string;
+  priority: TicketPriority | null;
   actorId: string | null;
   actorName: string | null;
   actorRole: Role | null;

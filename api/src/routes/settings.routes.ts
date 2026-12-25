@@ -6,16 +6,19 @@ import { createRequireAuth, getAuthContext } from '../middleware/auth.js';
 import { requirePermission } from '../middleware/authorize.js';
 import { canManageMembers } from '../permissions.js';
 import {
-  getOrgSettings,
+  getOrgSlaPolicies,
   listOrgSettingsHistory,
-  updateOrgSettingsWithHistory,
-  type OrgSettings,
+  updateOrgSlaPolicyWithHistory,
+  type OrgSlaPolicy,
   type SettingsHistoryResponse,
-  type UpdateOrgSettingsInput,
+  type UpdateOrgSlaPolicyInput,
 } from '../repositories/settings.repo.js';
 import type { AuthService } from '../services/auth.service.js';
+import type { TicketPriority } from '../types.js';
 
-const updateSettingsSchema = z.object({
+const prioritySchema = z.enum(['low', 'medium', 'high', 'urgent']);
+
+const updatePolicySchema = z.object({
   firstResponseSlaMinutes: z.coerce.number().int().min(1).max(10080),
   resolutionSlaMinutes: z.coerce.number().int().min(1).max(43200),
 });
@@ -27,12 +30,13 @@ const historyQuerySchema = z.object({
 
 export interface SettingsRouterOptions {
   authService: AuthService;
-  getSettings: (orgId: string) => Promise<OrgSettings>;
-  updateSettings: (
+  getPolicies: (orgId: string) => Promise<OrgSlaPolicy[]>;
+  updatePolicy: (
     orgId: string,
     actorId: string,
-    input: UpdateOrgSettingsInput,
-  ) => Promise<OrgSettings>;
+    priority: TicketPriority,
+    input: UpdateOrgSlaPolicyInput,
+  ) => Promise<OrgSlaPolicy>;
   listHistory: (
     orgId: string,
     pagination: { page: number; pageSize: number },
@@ -41,9 +45,21 @@ export interface SettingsRouterOptions {
 
 export function createPoolSettingsHandlers(pool: pg.Pool, defaultFirstResponseMinutes: number) {
   return {
-    getSettings: (orgId: string) => getOrgSettings(orgId, defaultFirstResponseMinutes, pool),
-    updateSettings: (orgId: string, actorId: string, input: UpdateOrgSettingsInput) =>
-      updateOrgSettingsWithHistory(orgId, actorId, input, defaultFirstResponseMinutes, pool),
+    getPolicies: (orgId: string) => getOrgSlaPolicies(orgId, defaultFirstResponseMinutes, pool),
+    updatePolicy: (
+      orgId: string,
+      actorId: string,
+      priority: TicketPriority,
+      input: UpdateOrgSlaPolicyInput,
+    ) =>
+      updateOrgSlaPolicyWithHistory(
+        orgId,
+        actorId,
+        priority,
+        input,
+        defaultFirstResponseMinutes,
+        pool,
+      ),
     listHistory: (orgId: string, pagination: { page: number; pageSize: number }) =>
       listOrgSettingsHistory(orgId, pagination, pool),
   };
@@ -59,27 +75,36 @@ export function createSettingsRouter(options: SettingsRouterOptions): Router {
   router.get('/', async (req, res, next) => {
     try {
       const auth = getAuthContext(req);
-      const settings = await options.getSettings(auth.orgId);
-      res.json({ settings });
+      const policies = await options.getPolicies(auth.orgId);
+      res.json({ policies });
     } catch (err) {
       next(err);
     }
   });
 
-  router.patch('/', async (req, res, next) => {
+  router.patch('/:priority', async (req, res, next) => {
     try {
       const auth = getAuthContext(req);
-      const parsed = updateSettingsSchema.safeParse(req.body);
-      if (!parsed.success) {
+      const parsedPriority = prioritySchema.safeParse(req.params.priority);
+      if (!parsedPriority.success) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Invalid priority');
+      }
+      const parsedBody = updatePolicySchema.safeParse(req.body);
+      if (!parsedBody.success) {
         throw new AppError(
           400,
           'VALIDATION_ERROR',
           'Invalid settings body',
-          parsed.error.flatten(),
+          parsedBody.error.flatten(),
         );
       }
-      const settings = await options.updateSettings(auth.orgId, auth.userId, parsed.data);
-      res.json({ settings });
+      const policy = await options.updatePolicy(
+        auth.orgId,
+        auth.userId,
+        parsedPriority.data,
+        parsedBody.data,
+      );
+      res.json({ policy });
     } catch (err) {
       next(err);
     }

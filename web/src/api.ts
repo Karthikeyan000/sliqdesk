@@ -1,8 +1,8 @@
 import type {
   CommentItem,
   DashboardData,
-  OrgSettings,
   OrgSettingsHistoryItem,
+  OrgSlaPolicy,
   PaginationMeta,
   Role,
   Ticket,
@@ -162,14 +162,14 @@ export const api = {
     if (query.assigneeId) params.set('assigneeId', query.assigneeId);
     return request(`/api/dashboard?${params.toString()}`);
   },
-  getSettings(): Promise<{ settings: OrgSettings }> {
+  getSettings(): Promise<{ policies: OrgSlaPolicy[] }> {
     return request('/api/settings');
   },
-  updateSettings(input: {
-    firstResponseSlaMinutes: number;
-    resolutionSlaMinutes: number;
-  }): Promise<{ settings: OrgSettings }> {
-    return request('/api/settings', { method: 'PATCH', body: JSON.stringify(input) });
+  updateSlaPolicy(
+    priority: TicketPriority,
+    input: { firstResponseSlaMinutes: number; resolutionSlaMinutes: number },
+  ): Promise<{ policy: OrgSlaPolicy }> {
+    return request(`/api/settings/${priority}`, { method: 'PATCH', body: JSON.stringify(input) });
   },
   listSettingsHistory(query: {
     page?: number;

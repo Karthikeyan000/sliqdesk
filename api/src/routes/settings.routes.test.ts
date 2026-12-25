@@ -37,16 +37,19 @@ describe('/api/settings', () => {
     'viewer-token': 'viewer',
   });
 
-  const sampleSettings = {
-    orgId: ORG_A,
-    firstResponseSlaMinutes: 2,
-    resolutionSlaMinutes: 60,
-    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-  };
+  const samplePolicies = [
+    {
+      orgId: ORG_A,
+      priority: 'urgent' as const,
+      firstResponseSlaMinutes: 2,
+      resolutionSlaMinutes: 30,
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    },
+  ];
 
   const sampleHistory = {
     history: [],
-    pagination: { page: 1, pageSize: 10, total: 0, totalPages: 1 },
+    pagination: { page: 1, pageSize: 5, total: 0, totalPages: 1 },
   };
 
   it('returns 401 when unauthenticated and 403 for agent/viewer', async () => {
@@ -56,8 +59,13 @@ describe('/api/settings', () => {
       corsOrigin: CORS_ORIGIN,
       settings: {
         authService,
-        getSettings: vi.fn(async () => sampleSettings),
-        updateSettings: vi.fn(async (_orgId, _actorId, input) => ({ ...sampleSettings, ...input })),
+        getPolicies: vi.fn(async () => samplePolicies),
+        updatePolicy: vi.fn(async (_orgId, _actorId, priority, input) => ({
+          orgId: ORG_A,
+          priority,
+          ...input,
+          updatedAt: new Date(),
+        })),
         listHistory: vi.fn(async () => sampleHistory),
       },
     });
@@ -76,34 +84,36 @@ describe('/api/settings', () => {
     ).toBe(403);
   });
 
-  it('allows admin to read settings, update with actorId, and paginate history', async () => {
-    const getSettings = vi.fn(async () => sampleSettings);
-    const updateSettings = vi.fn(async (_orgId, _actorId, input) => ({
-      ...sampleSettings,
+  it('allows admin to read policies, update one priority, and paginate history', async () => {
+    const getPolicies = vi.fn(async () => samplePolicies);
+    const updatePolicy = vi.fn(async (_orgId, _actorId, priority, input) => ({
+      orgId: ORG_A,
+      priority,
       ...input,
+      updatedAt: new Date(),
     }));
     const listHistory = vi.fn(async () => sampleHistory);
     const app = createApp({
       logger: silentLogger,
       checkHealth: async () => undefined,
       corsOrigin: CORS_ORIGIN,
-      settings: { authService, getSettings, updateSettings, listHistory },
+      settings: { authService, getPolicies, updatePolicy, listHistory },
     });
     const cookie = `${SESSION_COOKIE_NAME}=admin-token`;
 
     const getRes = await request(app).get('/api/settings').set('Cookie', cookie);
     expect(getRes.status).toBe(200);
-    expect(getSettings).toHaveBeenCalledWith(ORG_A);
+    expect(getPolicies).toHaveBeenCalledWith(ORG_A);
 
     const patchRes = await request(app)
-      .patch('/api/settings')
+      .patch('/api/settings/urgent')
       .set('Origin', CORS_ORIGIN)
       .set('Cookie', cookie)
-      .send({ firstResponseSlaMinutes: 5, resolutionSlaMinutes: 120 });
+      .send({ firstResponseSlaMinutes: 5, resolutionSlaMinutes: 45 });
     expect(patchRes.status).toBe(200);
-    expect(updateSettings).toHaveBeenCalledWith(ORG_A, USER_ID, {
+    expect(updatePolicy).toHaveBeenCalledWith(ORG_A, USER_ID, 'urgent', {
       firstResponseSlaMinutes: 5,
-      resolutionSlaMinutes: 120,
+      resolutionSlaMinutes: 45,
     });
 
     const histRes = await request(app)
@@ -113,26 +123,43 @@ describe('/api/settings', () => {
     expect(listHistory).toHaveBeenCalledWith(ORG_A, { page: 2, pageSize: 5 });
   });
 
-  it('rejects out-of-range SLA values with 400', async () => {
+  it('rejects invalid priority or out-of-range values with 400', async () => {
     const app = createApp({
       logger: silentLogger,
       checkHealth: async () => undefined,
       corsOrigin: CORS_ORIGIN,
       settings: {
         authService,
-        getSettings: vi.fn(async () => sampleSettings),
-        updateSettings: vi.fn(async (_orgId, _actorId, input) => ({ ...sampleSettings, ...input })),
+        getPolicies: vi.fn(async () => samplePolicies),
+        updatePolicy: vi.fn(async (_orgId, _actorId, priority, input) => ({
+          orgId: ORG_A,
+          priority,
+          ...input,
+          updatedAt: new Date(),
+        })),
         listHistory: vi.fn(async () => sampleHistory),
       },
     });
+    const cookie = `${SESSION_COOKIE_NAME}=admin-token`;
 
-    const res = await request(app)
-      .patch('/api/settings')
-      .set('Origin', CORS_ORIGIN)
-      .set('Cookie', `${SESSION_COOKIE_NAME}=admin-token`)
-      .send({ firstResponseSlaMinutes: 0, resolutionSlaMinutes: 60 });
+    expect(
+      (
+        await request(app)
+          .patch('/api/settings/critical')
+          .set('Origin', CORS_ORIGIN)
+          .set('Cookie', cookie)
+          .send({ firstResponseSlaMinutes: 5, resolutionSlaMinutes: 60 })
+      ).status,
+    ).toBe(400);
 
-    expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(
+      (
+        await request(app)
+          .patch('/api/settings/high')
+          .set('Origin', CORS_ORIGIN)
+          .set('Cookie', cookie)
+          .send({ firstResponseSlaMinutes: 0, resolutionSlaMinutes: 60 })
+      ).status,
+    ).toBe(400);
   });
 });
