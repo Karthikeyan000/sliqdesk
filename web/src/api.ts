@@ -190,4 +190,28 @@ export const api = {
     if (query.pageSize) params.set('pageSize', String(query.pageSize));
     return request(`/api/settings/history?${params.toString()}`);
   },
+  async uploadImage(file: File): Promise<{ id: string; url: string }> {
+    const allowed = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+    if (!allowed.includes(file.type)) {
+      throw new ApiError(
+        400,
+        'INVALID_IMAGE_TYPE',
+        'Only PNG, JPEG, WebP, or GIF images are allowed',
+      );
+    }
+    if (file.size === 0 || file.size > 2 * 1024 * 1024) {
+      throw new ApiError(400, 'INVALID_IMAGE_SIZE', 'Image must be 2 MB or smaller');
+    }
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ''));
+      reader.onerror = () => reject(new Error('Failed to read image file'));
+      reader.readAsDataURL(file);
+    });
+    const base64 = dataUrl.includes(',') ? (dataUrl.split(',')[1] ?? '') : '';
+    return request('/api/uploads', {
+      method: 'POST',
+      body: JSON.stringify({ mimeType: file.type, dataBase64: base64 }),
+    });
+  },
 };

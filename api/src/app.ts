@@ -9,6 +9,7 @@ import { createEventsRouter, type EventsRouterOptions } from './routes/events.ro
 import { createMembersRouter, type MembersRouterOptions } from './routes/members.routes.js';
 import { createSettingsRouter, type SettingsRouterOptions } from './routes/settings.routes.js';
 import { createTicketsRouter, type TicketsRouterOptions } from './routes/tickets.routes.js';
+import { createUploadsRouter, type UploadsRouterOptions } from './routes/uploads.routes.js';
 
 export interface AppDependencies {
   logger: pino.Logger;
@@ -20,6 +21,7 @@ export interface AppDependencies {
   events?: EventsRouterOptions;
   dashboard?: DashboardRouterOptions;
   settings?: SettingsRouterOptions;
+  uploads?: UploadsRouterOptions;
 }
 
 export function createApp(deps: AppDependencies): Express {
@@ -29,7 +31,7 @@ export function createApp(deps: AppDependencies): Express {
   app.use(cookieParser());
   app.use(requireSameOrigin(deps.corsOrigin));
   app.use(requireJsonContentType());
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '4mb' }));
 
   app.use((req, res, next) => {
     const start = Date.now();
@@ -85,6 +87,10 @@ export function createApp(deps: AppDependencies): Express {
 
   if (deps.settings) {
     app.use('/api/settings', createSettingsRouter(deps.settings));
+  }
+
+  if (deps.uploads) {
+    app.use('/api/uploads', createUploadsRouter(deps.uploads));
   }
 
   app.use(notFoundHandler);

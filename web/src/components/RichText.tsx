@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 
-function isSafeUrl(url: string): boolean {
+function isSafeLinkUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
@@ -9,9 +9,16 @@ function isSafeUrl(url: string): boolean {
   }
 }
 
+function isSafeImageUrl(url: string): boolean {
+  if (/^\/api\/uploads\/[0-9a-f-]{36}$/i.test(url)) {
+    return true;
+  }
+  return isSafeLinkUrl(url);
+}
+
 function renderInline(text: string, keyPrefix: string): ReactNode[] {
   const nodes: ReactNode[] = [];
-  const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\))/g;
+  const pattern = /(!\[[^\]]*\]\([^)\s]+\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\))/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let partIdx = 0;
@@ -24,7 +31,18 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
     const token = match[0];
     const key = `${keyPrefix}-${partIdx++}`;
 
-    if (token.startsWith('**') && token.endsWith('**')) {
+    if (token.startsWith('![')) {
+      const imgMatch = /^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(token);
+      if (imgMatch && imgMatch[2] && isSafeImageUrl(imgMatch[2])) {
+        nodes.push(
+          <a key={key} href={imgMatch[2]} target="_blank" rel="noopener noreferrer">
+            <img src={imgMatch[2]} alt={imgMatch[1] || 'Attachment'} className="rich-image" />
+          </a>,
+        );
+      } else {
+        nodes.push(token);
+      }
+    } else if (token.startsWith('**') && token.endsWith('**')) {
       nodes.push(<strong key={key}>{token.slice(2, -2)}</strong>);
     } else if (token.startsWith('*') && token.endsWith('*')) {
       nodes.push(<em key={key}>{token.slice(1, -1)}</em>);
@@ -36,7 +54,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
       );
     } else if (token.startsWith('[')) {
       const linkMatch = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(token);
-      if (linkMatch && linkMatch[1] && linkMatch[2] && isSafeUrl(linkMatch[2])) {
+      if (linkMatch && linkMatch[1] && linkMatch[2] && isSafeLinkUrl(linkMatch[2])) {
         nodes.push(
           <a key={key} href={linkMatch[2]} target="_blank" rel="noopener noreferrer">
             {linkMatch[1]}
