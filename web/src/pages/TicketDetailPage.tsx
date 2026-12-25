@@ -20,6 +20,20 @@ interface TicketDetailPageProps {
   onBack: () => void;
 }
 
+function formatDuration(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  if (hours > 0) {
+    return `${hours}h ${String(mins).padStart(2, '0')}m`;
+  }
+  if (mins > 0) {
+    return `${mins}m ${String(secs).padStart(2, '0')}s`;
+  }
+  return `${secs}s`;
+}
+
 function formatHistoryMessage(entry: TicketHistoryItem): string {
   const details = entry.details;
   switch (entry.action) {
@@ -367,36 +381,53 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
         <div className="sla-strip" style={{ gap: '1.25rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
             <span className="sla-strip-label">FRT SLA:</span>
-            {ticket.slaDueAt ? (
-              (() => {
-                const remainingSec = Math.floor(
-                  (new Date(ticket.slaDueAt).getTime() - nowMs) / 1000,
-                );
-                const absSec = Math.abs(remainingSec);
-                const mins = Math.floor(absSec / 60);
-                const secs = String(absSec % 60).padStart(2, '0');
-                return (
-                  <>
-                    <span
-                      className={`badge ${remainingSec <= 0 ? 'badge-status-in_progress' : 'badge-status-open'}`}
-                    >
-                      {remainingSec <= 0 ? `Elapsed +${mins}:${secs}` : `${mins}:${secs} left`}
-                    </span>
-                    <span className="muted">
-                      Due {new Date(ticket.slaDueAt).toLocaleTimeString()}
-                    </span>
-                  </>
-                );
-              })()
-            ) : (
-              <span className="badge badge-status-resolved">
-                {ticket.status === 'in_progress' ||
-                ticket.status === 'resolved' ||
-                ticket.status === 'closed'
-                  ? 'Stopped'
-                  : 'Responded'}
-              </span>
-            )}
+            {ticket.slaDueAt
+              ? (() => {
+                  const remainingSec = Math.floor(
+                    (new Date(ticket.slaDueAt).getTime() - nowMs) / 1000,
+                  );
+                  const absSec = Math.abs(remainingSec);
+                  const mins = Math.floor(absSec / 60);
+                  const secs = String(absSec % 60).padStart(2, '0');
+                  return (
+                    <>
+                      <span
+                        className={`badge ${remainingSec <= 0 ? 'badge-status-in_progress' : 'badge-status-open'}`}
+                      >
+                        {remainingSec <= 0 ? `Elapsed +${mins}:${secs}` : `${mins}:${secs} left`}
+                      </span>
+                      <span className="muted">
+                        Due {new Date(ticket.slaDueAt).toLocaleTimeString()}
+                      </span>
+                    </>
+                  );
+                })()
+              : (() => {
+                  const createdMs = new Date(ticket.createdAt).getTime();
+                  const stopEntry = history.find(
+                    (h) =>
+                      h.action === 'comment_added' ||
+                      (h.action === 'status_changed' &&
+                        (h.details.to === 'in_progress' ||
+                          h.details.to === 'resolved' ||
+                          h.details.to === 'closed')),
+                  );
+                  const stoppedMs = stopEntry ? new Date(stopEntry.createdAt).getTime() : null;
+                  const label =
+                    ticket.status === 'in_progress' ||
+                    ticket.status === 'resolved' ||
+                    ticket.status === 'closed'
+                      ? 'Stopped'
+                      : 'Responded';
+                  return (
+                    <>
+                      <span className="badge badge-status-resolved">{label}</span>
+                      {stoppedMs !== null && (
+                        <span className="muted">in {formatDuration(stoppedMs - createdMs)}</span>
+                      )}
+                    </>
+                  );
+                })()}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
@@ -433,7 +464,23 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
                 );
               })()
             ) : (
-              <span className="badge badge-status-resolved">Stopped</span>
+              (() => {
+                const createdMs = new Date(ticket.createdAt).getTime();
+                const resolveEntry = history.find(
+                  (h) =>
+                    h.action === 'status_changed' &&
+                    (h.details.to === 'resolved' || h.details.to === 'closed'),
+                );
+                const stoppedMs = resolveEntry
+                  ? new Date(resolveEntry.createdAt).getTime()
+                  : new Date(ticket.updatedAt).getTime();
+                return (
+                  <>
+                    <span className="badge badge-status-resolved">Stopped</span>
+                    <span className="muted">in {formatDuration(stoppedMs - createdMs)}</span>
+                  </>
+                );
+              })()
             )}
           </div>
         </div>
