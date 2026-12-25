@@ -6,9 +6,12 @@ import { createRequireAuth, getAuthContext } from '../middleware/auth.js';
 import { requirePermission } from '../middleware/authorize.js';
 import { canManageMembers } from '../permissions.js';
 import {
+  getOrgClockStopConfig,
   getOrgSlaPolicies,
   listOrgSettingsHistory,
+  updateOrgClockStopConfig,
   updateOrgSlaPolicyWithHistory,
+  type OrgClockStopConfig,
   type OrgSlaPolicy,
   type SettingsHistoryResponse,
   type UpdateOrgSlaPolicyInput,
@@ -17,11 +20,16 @@ import type { AuthService } from '../services/auth.service.js';
 import type { TicketPriority } from '../types.js';
 
 const prioritySchema = z.enum(['low', 'medium', 'high', 'urgent']);
+const clockStopStatusSchema = z.enum(['in_progress', 'resolved', 'closed']);
 
 const updatePolicySchema = z.object({
   firstResponseSlaMinutes: z.coerce.number().int().min(1).max(10080),
   resolutionSlaMinutes: z.coerce.number().int().min(1).max(43200),
-  frtStopOnInProgress: z.boolean().default(true),
+});
+
+const updateClockStopSchema = z.object({
+  frtStopStatus: clockStopStatusSchema,
+  resolutionStopStatus: clockStopStatusSchema,
 });
 
 const historyQuerySchema = z.object({
@@ -38,6 +46,8 @@ export interface SettingsRouterOptions {
     priority: TicketPriority,
     input: UpdateOrgSlaPolicyInput,
   ) => Promise<OrgSlaPolicy>;
+  getClockStop: (orgId: string) => Promise<OrgClockStopConfig>;
+  updateClockStop: (orgId: string, input: OrgClockStopConfig) => Promise<OrgClockStopConfig>;
   listHistory: (
     orgId: string,
     pagination: { page: number; pageSize: number },
@@ -61,6 +71,9 @@ export function createPoolSettingsHandlers(pool: pg.Pool, defaultFirstResponseMi
         defaultFirstResponseMinutes,
         pool,
       ),
+    getClockStop: (orgId: string) => getOrgClockStopConfig(orgId, pool),
+    updateClockStop: (orgId: string, input: OrgClockStopConfig) =>
+      updateOrgClockStopConfig(orgId, input, pool),
     listHistory: (orgId: string, pagination: { page: number; pageSize: number }) =>
       listOrgSettingsHistory(orgId, pagination, pool),
   };
@@ -76,8 +89,30 @@ export function createSettingsRouter(options: SettingsRouterOptions): Router {
   router.get('/', async (req, res, next) => {
     try {
       const auth = getAuthContext(req);
-      const policies = await options.getPolicies(auth.orgId);
-      res.json({ policies });
+      const [policies, clockStop] = await Promise.all([
+        options.getPolicies(auth.orgId),
+        options.getClockStop(auth.orgId),
+      ]);
+      res.json({ policies, clockStop });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/clock-stop', async (req, res, next) => {
+    try {
+      const auth = getAuthContext(req);
+      const parsed = updateClockStopSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(
+          400,
+          'VALIDATION_ERROR',
+          'Invalid clock stop configuration',
+          parsed.error.flatten(),
+        );
+      }
+      const clockStop = await options.updateClockStop(auth.orgId, parsed.data);
+      res.json({ clockStop });
     } catch (err) {
       next(err);
     }

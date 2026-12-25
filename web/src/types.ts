@@ -90,12 +90,18 @@ export interface AssigneeMetric {
   breached: number;
 }
 
+export type ClockStopStatus = 'in_progress' | 'resolved' | 'closed';
+
+export interface OrgClockStopConfig {
+  frtStopStatus: ClockStopStatus;
+  resolutionStopStatus: ClockStopStatus;
+}
+
 export interface OrgSlaPolicy {
   orgId: string;
   priority: TicketPriority;
   firstResponseSlaMinutes: number;
   resolutionSlaMinutes: number;
-  frtStopOnInProgress: boolean;
   updatedAt: string;
 }
 

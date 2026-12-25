@@ -1,6 +1,7 @@
 import type {
   CommentItem,
   DashboardData,
+  OrgClockStopConfig,
   OrgSettingsHistoryItem,
   OrgSlaPolicy,
   PaginationMeta,
@@ -162,18 +163,17 @@ export const api = {
     if (query.assigneeId) params.set('assigneeId', query.assigneeId);
     return request(`/api/dashboard?${params.toString()}`);
   },
-  getSettings(): Promise<{ policies: OrgSlaPolicy[] }> {
+  getSettings(): Promise<{ policies: OrgSlaPolicy[]; clockStop: OrgClockStopConfig }> {
     return request('/api/settings');
   },
   updateSlaPolicy(
     priority: TicketPriority,
-    input: {
-      firstResponseSlaMinutes: number;
-      resolutionSlaMinutes: number;
-      frtStopOnInProgress: boolean;
-    },
+    input: { firstResponseSlaMinutes: number; resolutionSlaMinutes: number },
   ): Promise<{ policy: OrgSlaPolicy }> {
     return request(`/api/settings/${priority}`, { method: 'PATCH', body: JSON.stringify(input) });
+  },
+  updateClockStop(input: OrgClockStopConfig): Promise<{ clockStop: OrgClockStopConfig }> {
+    return request('/api/settings/clock-stop', { method: 'PATCH', body: JSON.stringify(input) });
   },
   listSettingsHistory(query: {
     page?: number;

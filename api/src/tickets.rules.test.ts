@@ -114,7 +114,7 @@ describe('SLA rules', () => {
     ).toBeNull();
   });
 
-  it('stops FRT clock on in_progress when configured, and keeps it running otherwise', () => {
+  it('stops FRT clock based on configured frtStopStatus', () => {
     expect(
       computeSlaOnUpdate({
         currentStatus: 'open',
@@ -124,7 +124,7 @@ describe('SLA rules', () => {
         nextPriority: 'urgent',
         now,
         slaMinutes: 2,
-        stopOnInProgress: true,
+        frtStopStatus: 'in_progress',
       }),
     ).toBeNull();
 
@@ -137,7 +137,7 @@ describe('SLA rules', () => {
         nextPriority: 'urgent',
         now,
         slaMinutes: 2,
-        stopOnInProgress: false,
+        frtStopStatus: 'resolved',
       }),
     ).toEqual(existingDeadline);
   });

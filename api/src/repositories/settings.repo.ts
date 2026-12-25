@@ -2,19 +2,24 @@ import type pg from 'pg';
 import type { PaginationMeta, Role, TicketPriority } from '../types.js';
 import type { Queryable } from './orgs.repo.js';
 
+export type ClockStopStatus = 'in_progress' | 'resolved' | 'closed';
+
+export interface OrgClockStopConfig {
+  frtStopStatus: ClockStopStatus;
+  resolutionStopStatus: ClockStopStatus;
+}
+
 export interface OrgSlaPolicy {
   orgId: string;
   priority: TicketPriority;
   firstResponseSlaMinutes: number;
   resolutionSlaMinutes: number;
-  frtStopOnInProgress: boolean;
   updatedAt: Date;
 }
 
 export interface UpdateOrgSlaPolicyInput {
   firstResponseSlaMinutes: number;
   resolutionSlaMinutes: number;
-  frtStopOnInProgress: boolean;
 }
 
 export interface OrgSettingsHistoryRow {
@@ -73,6 +78,54 @@ const DEFAULT_POLICIES: Record<
   low: { firstResponseSlaMinutes: 60, resolutionSlaMinutes: 480 },
 };
 
+export async function getOrgClockStopConfig(
+  orgId: string,
+  db: Queryable,
+): Promise<OrgClockStopConfig> {
+  const result = await db.query<{
+    frt_stop_status: ClockStopStatus;
+    resolution_stop_status: ClockStopStatus;
+  }>(
+    `SELECT frt_stop_status, resolution_stop_status
+     FROM organization_settings
+     WHERE org_id = $1`,
+    [orgId],
+  );
+  const row = result.rows[0];
+  return {
+    frtStopStatus: row?.frt_stop_status ?? 'in_progress',
+    resolutionStopStatus: row?.resolution_stop_status ?? 'resolved',
+  };
+}
+
+export async function updateOrgClockStopConfig(
+  orgId: string,
+  input: OrgClockStopConfig,
+  db: Queryable,
+): Promise<OrgClockStopConfig> {
+  const result = await db.query<{
+    frt_stop_status: ClockStopStatus;
+    resolution_stop_status: ClockStopStatus;
+  }>(
+    `INSERT INTO organization_settings (org_id, frt_stop_status, resolution_stop_status, updated_at)
+     VALUES ($1, $2, $3, now())
+     ON CONFLICT (org_id) DO UPDATE
+       SET frt_stop_status = EXCLUDED.frt_stop_status,
+           resolution_stop_status = EXCLUDED.resolution_stop_status,
+           updated_at = now()
+     RETURNING frt_stop_status, resolution_stop_status`,
+    [orgId, input.frtStopStatus, input.resolutionStopStatus],
+  );
+  const row = result.rows[0];
+  if (!row) {
+    throw new Error('Failed to save clock stop configuration');
+  }
+  return {
+    frtStopStatus: row.frt_stop_status,
+    resolutionStopStatus: row.resolution_stop_status,
+  };
+}
+
 export async function getOrgSlaPolicies(
   orgId: string,
   defaultHighUrgentFirstResponseMinutes: number,
@@ -93,7 +146,6 @@ export async function getOrgSlaPolicies(
       priority: row.priority,
       firstResponseSlaMinutes: row.first_response_sla_minutes,
       resolutionSlaMinutes: row.resolution_sla_minutes,
-      frtStopOnInProgress: row.frt_stop_on_in_progress,
       updatedAt: row.updated_at,
     });
   }
@@ -112,7 +164,6 @@ export async function getOrgSlaPolicies(
           ? defaultHighUrgentFirstResponseMinutes
           : fallback.firstResponseSlaMinutes,
       resolutionSlaMinutes: fallback.resolutionSlaMinutes,
-      frtStopOnInProgress: true,
       updatedAt: new Date(),
     };
   });
@@ -154,9 +205,8 @@ export async function updateOrgSlaPolicyWithHistory(
     const prevResult = await client.query<{
       first_response_sla_minutes: number;
       resolution_sla_minutes: number;
-      frt_stop_on_in_progress: boolean;
     }>(
-      `SELECT first_response_sla_minutes, resolution_sla_minutes, frt_stop_on_in_progress
+      `SELECT first_response_sla_minutes, resolution_sla_minutes
        FROM organization_sla_policies
        WHERE org_id = $1 AND priority = $2
        FOR UPDATE`,
@@ -166,8 +216,7 @@ export async function updateOrgSlaPolicyWithHistory(
     if (
       prev &&
       prev.first_response_sla_minutes === input.firstResponseSlaMinutes &&
-      prev.resolution_sla_minutes === input.resolutionSlaMinutes &&
-      prev.frt_stop_on_in_progress === input.frtStopOnInProgress
+      prev.resolution_sla_minutes === input.resolutionSlaMinutes
     ) {
       const existing = await client.query<RawPolicyRow>(
         `SELECT org_id, priority, first_response_sla_minutes, resolution_sla_minutes,
@@ -186,7 +235,6 @@ export async function updateOrgSlaPolicyWithHistory(
         priority: existingRow.priority,
         firstResponseSlaMinutes: existingRow.first_response_sla_minutes,
         resolutionSlaMinutes: existingRow.resolution_sla_minutes,
-        frtStopOnInProgress: existingRow.frt_stop_on_in_progress,
         updatedAt: existingRow.updated_at,
       };
     }
@@ -195,24 +243,16 @@ export async function updateOrgSlaPolicyWithHistory(
 
     const result = await client.query<RawPolicyRow>(
       `INSERT INTO organization_sla_policies (
-         org_id, priority, first_response_sla_minutes, resolution_sla_minutes,
-         frt_stop_on_in_progress, updated_at
+         org_id, priority, first_response_sla_minutes, resolution_sla_minutes, updated_at
        )
-       VALUES ($1, $2, $3, $4, $5, now())
+       VALUES ($1, $2, $3, $4, now())
        ON CONFLICT (org_id, priority) DO UPDATE
          SET first_response_sla_minutes = EXCLUDED.first_response_sla_minutes,
              resolution_sla_minutes = EXCLUDED.resolution_sla_minutes,
-             frt_stop_on_in_progress = EXCLUDED.frt_stop_on_in_progress,
              updated_at = now()
        RETURNING org_id, priority, first_response_sla_minutes, resolution_sla_minutes,
                  frt_stop_on_in_progress, updated_at`,
-      [
-        orgId,
-        priority,
-        input.firstResponseSlaMinutes,
-        input.resolutionSlaMinutes,
-        input.frtStopOnInProgress,
-      ],
+      [orgId, priority, input.firstResponseSlaMinutes, input.resolutionSlaMinutes],
     );
     const row = result.rows[0];
     if (!row) {
@@ -227,10 +267,9 @@ export async function updateOrgSlaPolicyWithHistory(
          previous_first_response_sla_minutes,
          first_response_sla_minutes,
          previous_resolution_sla_minutes,
-         resolution_sla_minutes,
-         frt_stop_on_in_progress
+         resolution_sla_minutes
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [
         orgId,
         priority,
@@ -242,7 +281,6 @@ export async function updateOrgSlaPolicyWithHistory(
         input.firstResponseSlaMinutes,
         prev?.resolution_sla_minutes ?? fallback.resolutionSlaMinutes,
         input.resolutionSlaMinutes,
-        input.frtStopOnInProgress,
       ],
     );
 
@@ -252,7 +290,6 @@ export async function updateOrgSlaPolicyWithHistory(
       priority: row.priority,
       firstResponseSlaMinutes: row.first_response_sla_minutes,
       resolutionSlaMinutes: row.resolution_sla_minutes,
-      frtStopOnInProgress: row.frt_stop_on_in_progress,
       updatedAt: row.updated_at,
     };
   } catch (err) {

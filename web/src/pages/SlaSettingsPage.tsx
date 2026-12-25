@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
 import type {
+  ClockStopStatus,
+  OrgClockStopConfig,
   OrgSettingsHistoryItem,
   OrgSlaPolicy,
   PaginationMeta,
@@ -15,24 +17,31 @@ interface SlaSettingsPageProps {
 interface DraftValues {
   firstResponseSlaMinutes: string;
   resolutionSlaMinutes: string;
-  frtStopOnInProgress: boolean;
 }
+
+type PendingSave = { kind: 'policy'; priority: TicketPriority } | { kind: 'clock-stop' } | null;
 
 export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
   const [policies, setPolicies] = useState<OrgSlaPolicy[]>([]);
   const [drafts, setDrafts] = useState<Record<TicketPriority, DraftValues>>({
-    urgent: { firstResponseSlaMinutes: '2', resolutionSlaMinutes: '30', frtStopOnInProgress: true },
-    high: { firstResponseSlaMinutes: '5', resolutionSlaMinutes: '60', frtStopOnInProgress: true },
-    medium: {
-      firstResponseSlaMinutes: '30',
-      resolutionSlaMinutes: '240',
-      frtStopOnInProgress: true,
-    },
-    low: { firstResponseSlaMinutes: '60', resolutionSlaMinutes: '480', frtStopOnInProgress: true },
+    urgent: { firstResponseSlaMinutes: '2', resolutionSlaMinutes: '30' },
+    high: { firstResponseSlaMinutes: '5', resolutionSlaMinutes: '60' },
+    medium: { firstResponseSlaMinutes: '30', resolutionSlaMinutes: '240' },
+    low: { firstResponseSlaMinutes: '60', resolutionSlaMinutes: '480' },
   });
+
+  const [clockStop, setClockStop] = useState<OrgClockStopConfig>({
+    frtStopStatus: 'in_progress',
+    resolutionStopStatus: 'resolved',
+  });
+  const [clockStopDraft, setClockStopDraft] = useState<OrgClockStopConfig>({
+    frtStopStatus: 'in_progress',
+    resolutionStopStatus: 'resolved',
+  });
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [pendingPriority, setPendingPriority] = useState<TicketPriority | null>(null);
+  const [pending, setPending] = useState<PendingSave>(null);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
@@ -50,13 +59,14 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
     try {
       const result = await api.getSettings();
       setPolicies(result.policies);
+      setClockStop(result.clockStop);
+      setClockStopDraft(result.clockStop);
       setDrafts((prev) => {
         const next = { ...prev };
         for (const p of result.policies) {
           next[p.priority] = {
             firstResponseSlaMinutes: String(p.firstResponseSlaMinutes),
             resolutionSlaMinutes: String(p.resolutionSlaMinutes),
-            frtStopOnInProgress: p.frtStopOnInProgress,
           };
         }
         return next;
@@ -86,11 +96,7 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
     void loadHistory(historyPage);
   }, [loadHistory, historyPage]);
 
-  const updateDraft = <K extends keyof DraftValues>(
-    priority: TicketPriority,
-    field: K,
-    value: DraftValues[K],
-  ) => {
+  const updateDraft = (priority: TicketPriority, field: keyof DraftValues, value: string) => {
     setDrafts((prev) => ({
       ...prev,
       [priority]: {
@@ -101,31 +107,39 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
   };
 
   const confirmSave = async () => {
-    if (!pendingPriority) return;
-    const draft = drafts[pendingPriority];
+    if (!pending) return;
     setError(null);
     setSavedNotice(null);
     setSaving(true);
     try {
-      await api.updateSlaPolicy(pendingPriority, {
-        firstResponseSlaMinutes: Number(draft.firstResponseSlaMinutes),
-        resolutionSlaMinutes: Number(draft.resolutionSlaMinutes),
-        frtStopOnInProgress: draft.frtStopOnInProgress,
-      });
-      setSavedNotice(`${pendingPriority.toUpperCase()} SLA settings saved.`);
-      setPendingPriority(null);
+      if (pending.kind === 'policy') {
+        const draft = drafts[pending.priority];
+        await api.updateSlaPolicy(pending.priority, {
+          firstResponseSlaMinutes: Number(draft.firstResponseSlaMinutes),
+          resolutionSlaMinutes: Number(draft.resolutionSlaMinutes),
+        });
+        setSavedNotice(`${pending.priority.toUpperCase()} SLA settings saved.`);
+        setHistoryPage(1);
+        await loadHistory(1);
+      } else {
+        const result = await api.updateClockStop(clockStopDraft);
+        setClockStop(result.clockStop);
+        setClockStopDraft(result.clockStop);
+        setSavedNotice('Clock stop configuration saved.');
+      }
+      setPending(null);
       await loadSettings();
-      setHistoryPage(1);
-      await loadHistory(1);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to save SLA settings');
-      setPendingPriority(null);
+      setPending(null);
     } finally {
       setSaving(false);
     }
   };
 
-  const pendingDraft = pendingPriority ? drafts[pendingPriority] : null;
+  const isClockStopDirty =
+    clockStopDraft.frtStopStatus !== clockStop.frtStopStatus ||
+    clockStopDraft.resolutionStopStatus !== clockStop.resolutionStopStatus;
 
   return (
     <section>
@@ -153,7 +167,6 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
                 <th>Priority</th>
                 <th>First Response SLA (min)</th>
                 <th>Resolution SLA (min)</th>
-                <th>Stop FRT on in_progress</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -162,8 +175,7 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
                 const draft = drafts[policy.priority];
                 const isDirty =
                   Number(draft.firstResponseSlaMinutes) !== policy.firstResponseSlaMinutes ||
-                  Number(draft.resolutionSlaMinutes) !== policy.resolutionSlaMinutes ||
-                  draft.frtStopOnInProgress !== policy.frtStopOnInProgress;
+                  Number(draft.resolutionSlaMinutes) !== policy.resolutionSlaMinutes;
                 return (
                   <tr key={policy.priority}>
                     <td>
@@ -176,7 +188,7 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
                         type="number"
                         min={1}
                         max={10080}
-                        style={{ width: 110 }}
+                        style={{ width: 120 }}
                         value={draft.firstResponseSlaMinutes}
                         onChange={(e) =>
                           updateDraft(policy.priority, 'firstResponseSlaMinutes', e.target.value)
@@ -188,24 +200,12 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
                         type="number"
                         min={1}
                         max={43200}
-                        style={{ width: 110 }}
+                        style={{ width: 120 }}
                         value={draft.resolutionSlaMinutes}
                         onChange={(e) =>
                           updateDraft(policy.priority, 'resolutionSlaMinutes', e.target.value)
                         }
                       />
-                    </td>
-                    <td>
-                      <label className="checkbox-inline">
-                        <input
-                          type="checkbox"
-                          checked={draft.frtStopOnInProgress}
-                          onChange={(e) =>
-                            updateDraft(policy.priority, 'frtStopOnInProgress', e.target.checked)
-                          }
-                        />
-                        <span>{draft.frtStopOnInProgress ? 'Yes' : 'No'}</span>
-                      </label>
                     </td>
                     <td>
                       <button
@@ -215,7 +215,7 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
                         onClick={() => {
                           setError(null);
                           setSavedNotice(null);
-                          setPendingPriority(policy.priority);
+                          setPending({ kind: 'policy', priority: policy.priority });
                         }}
                       >
                         Save
@@ -227,6 +227,64 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
             </tbody>
           </table>
         )}
+      </div>
+
+      <div className="card">
+        <h3 className="card-title">Clock Stop Configuration</h3>
+        <p className="muted" style={{ marginTop: 0 }}>
+          Choose the ticket status at which each SLA clock stops running.
+        </p>
+
+        <div className="form-row">
+          <label>
+            FRT Clock Stops At
+            <select
+              disabled={loading || saving}
+              value={clockStopDraft.frtStopStatus}
+              onChange={(e) =>
+                setClockStopDraft((prev) => ({
+                  ...prev,
+                  frtStopStatus: e.target.value as ClockStopStatus,
+                }))
+              }
+            >
+              <option value="in_progress">in_progress</option>
+              <option value="resolved">resolved</option>
+              <option value="closed">closed</option>
+            </select>
+          </label>
+
+          <label>
+            Resolution Clock Stops At
+            <select
+              disabled={loading || saving}
+              value={clockStopDraft.resolutionStopStatus}
+              onChange={(e) =>
+                setClockStopDraft((prev) => ({
+                  ...prev,
+                  resolutionStopStatus: e.target.value as ClockStopStatus,
+                }))
+              }
+            >
+              <option value="in_progress">in_progress</option>
+              <option value="resolved">resolved</option>
+              <option value="closed">closed</option>
+            </select>
+          </label>
+
+          <button
+            type="button"
+            className="btn"
+            disabled={loading || saving || !isClockStopDirty}
+            onClick={() => {
+              setError(null);
+              setSavedNotice(null);
+              setPending({ kind: 'clock-stop' });
+            }}
+          >
+            Save
+          </button>
+        </div>
       </div>
 
       <div className="card">
@@ -313,16 +371,20 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
       </div>
 
       <ConfirmModal
-        open={pendingPriority !== null}
-        title={pendingPriority ? `Save ${pendingPriority.toUpperCase()} SLA?` : 'Save SLA?'}
+        open={pending !== null}
+        title={
+          pending?.kind === 'policy'
+            ? `Save ${pending.priority.toUpperCase()} SLA?`
+            : 'Save Clock Stop Configuration?'
+        }
         message={
-          pendingPriority && pendingDraft
-            ? `Set ${pendingPriority.toUpperCase()} First Response SLA to ${pendingDraft.firstResponseSlaMinutes} minutes and Resolution SLA to ${pendingDraft.resolutionSlaMinutes} minutes?`
-            : ''
+          pending?.kind === 'policy'
+            ? `Set ${pending.priority.toUpperCase()} First Response SLA to ${drafts[pending.priority].firstResponseSlaMinutes} minutes and Resolution SLA to ${drafts[pending.priority].resolutionSlaMinutes} minutes?`
+            : `Stop FRT clock at ${clockStopDraft.frtStopStatus} and Resolution clock at ${clockStopDraft.resolutionStopStatus}?`
         }
         confirmLabel="Save"
         busy={saving}
-        onCancel={() => setPendingPriority(null)}
+        onCancel={() => setPending(null)}
         onConfirm={() => void confirmSave()}
       />
     </section>

@@ -40,15 +40,23 @@ export interface SlaUpdateContext {
   nextPriority: TicketPriority;
   now: Date;
   slaMinutes: number;
-  stopOnInProgress?: boolean;
+  frtStopStatus?: 'in_progress' | 'resolved' | 'closed';
 }
+
+const STATUS_STAGE: Record<TicketStatus, number> = {
+  open: 0,
+  in_progress: 1,
+  resolved: 2,
+  closed: 3,
+};
 
 export function computeSlaOnUpdate(ctx: SlaUpdateContext): Date | null {
   if (ctx.nextStatus === 'resolved' || ctx.nextStatus === 'closed') {
     return null;
   }
 
-  if (ctx.stopOnInProgress && ctx.nextStatus === 'in_progress') {
+  const stopStatus = ctx.frtStopStatus ?? 'resolved';
+  if (STATUS_STAGE[ctx.nextStatus] >= STATUS_STAGE[stopStatus]) {
     return null;
   }
 

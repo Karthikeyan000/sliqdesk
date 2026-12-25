@@ -43,10 +43,14 @@ describe('/api/settings', () => {
       priority: 'urgent' as const,
       firstResponseSlaMinutes: 2,
       resolutionSlaMinutes: 30,
-      frtStopOnInProgress: true,
       updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     },
   ];
+
+  const sampleClockStop = {
+    frtStopStatus: 'in_progress' as const,
+    resolutionStopStatus: 'resolved' as const,
+  };
 
   const sampleHistory = {
     history: [],
@@ -67,6 +71,8 @@ describe('/api/settings', () => {
           ...input,
           updatedAt: new Date(),
         })),
+        getClockStop: vi.fn(async () => sampleClockStop),
+        updateClockStop: vi.fn(async (_orgId, input) => input),
         listHistory: vi.fn(async () => sampleHistory),
       },
     });
@@ -85,7 +91,7 @@ describe('/api/settings', () => {
     ).toBe(403);
   });
 
-  it('allows admin to read policies, update one priority, and paginate history', async () => {
+  it('allows admin to read policies, update priority/clock-stop, and paginate history', async () => {
     const getPolicies = vi.fn(async () => samplePolicies);
     const updatePolicy = vi.fn(async (_orgId, _actorId, priority, input) => ({
       orgId: ORG_A,
@@ -93,29 +99,49 @@ describe('/api/settings', () => {
       ...input,
       updatedAt: new Date(),
     }));
+    const getClockStop = vi.fn(async () => sampleClockStop);
+    const updateClockStop = vi.fn(async (_orgId, input) => input);
     const listHistory = vi.fn(async () => sampleHistory);
     const app = createApp({
       logger: silentLogger,
       checkHealth: async () => undefined,
       corsOrigin: CORS_ORIGIN,
-      settings: { authService, getPolicies, updatePolicy, listHistory },
+      settings: {
+        authService,
+        getPolicies,
+        updatePolicy,
+        getClockStop,
+        updateClockStop,
+        listHistory,
+      },
     });
     const cookie = `${SESSION_COOKIE_NAME}=admin-token`;
 
     const getRes = await request(app).get('/api/settings').set('Cookie', cookie);
     expect(getRes.status).toBe(200);
     expect(getPolicies).toHaveBeenCalledWith(ORG_A);
+    expect(getClockStop).toHaveBeenCalledWith(ORG_A);
 
     const patchRes = await request(app)
       .patch('/api/settings/urgent')
       .set('Origin', CORS_ORIGIN)
       .set('Cookie', cookie)
-      .send({ firstResponseSlaMinutes: 5, resolutionSlaMinutes: 45, frtStopOnInProgress: false });
+      .send({ firstResponseSlaMinutes: 5, resolutionSlaMinutes: 45 });
     expect(patchRes.status).toBe(200);
     expect(updatePolicy).toHaveBeenCalledWith(ORG_A, USER_ID, 'urgent', {
       firstResponseSlaMinutes: 5,
       resolutionSlaMinutes: 45,
-      frtStopOnInProgress: false,
+    });
+
+    const clockRes = await request(app)
+      .patch('/api/settings/clock-stop')
+      .set('Origin', CORS_ORIGIN)
+      .set('Cookie', cookie)
+      .send({ frtStopStatus: 'resolved', resolutionStopStatus: 'closed' });
+    expect(clockRes.status).toBe(200);
+    expect(updateClockStop).toHaveBeenCalledWith(ORG_A, {
+      frtStopStatus: 'resolved',
+      resolutionStopStatus: 'closed',
     });
 
     const histRes = await request(app)
@@ -139,6 +165,8 @@ describe('/api/settings', () => {
           ...input,
           updatedAt: new Date(),
         })),
+        getClockStop: vi.fn(async () => sampleClockStop),
+        updateClockStop: vi.fn(async (_orgId, input) => input),
         listHistory: vi.fn(async () => sampleHistory),
       },
     });
