@@ -107,19 +107,40 @@ export async function getDashboardData(
          )
        )::text AS closed_by_me,
        count(*) FILTER (
-         WHERE t.priority IN ('high', 'urgent')
-           AND t.status IN ('resolved', 'closed')
+         WHERE t.status IN ('resolved', 'closed')
            AND t.overdue_at IS NULL
+           AND t.updated_at <= COALESCE(
+             t.resolution_due_at,
+             t.created_at + make_interval(mins => COALESCE(p.resolution_sla_minutes, 60))
+           )
        )::text AS within_sla,
        count(*) FILTER (
          WHERE t.overdue_at IS NOT NULL
+           OR (
+             t.status IN ('resolved', 'closed')
+             AND t.updated_at > COALESCE(
+               t.resolution_due_at,
+               t.created_at + make_interval(mins => COALESCE(p.resolution_sla_minutes, 60))
+             )
+           )
+           OR (
+             t.status NOT IN ('resolved', 'closed')
+             AND now() > COALESCE(
+               t.resolution_due_at,
+               t.created_at + make_interval(mins => COALESCE(p.resolution_sla_minutes, 60))
+             )
+           )
        )::text AS breached_sla,
        count(*) FILTER (
-         WHERE t.priority IN ('high', 'urgent')
-           AND t.status NOT IN ('resolved', 'closed')
+         WHERE t.status NOT IN ('resolved', 'closed')
            AND t.overdue_at IS NULL
+           AND now() <= COALESCE(
+             t.resolution_due_at,
+             t.created_at + make_interval(mins => COALESCE(p.resolution_sla_minutes, 60))
+           )
        )::text AS pending_sla
      FROM tickets t
+     LEFT JOIN organization_sla_policies p ON p.org_id = t.org_id AND p.priority = t.priority
      WHERE ${whereClause}`,
     summaryParams,
   );
@@ -188,13 +209,33 @@ export async function getDashboardData(
        count(*) FILTER (WHERE t.status IN ('open', 'in_progress'))::text AS open,
        count(*) FILTER (WHERE t.status IN ('resolved', 'closed'))::text AS closed,
        count(*) FILTER (
-         WHERE t.priority IN ('high', 'urgent')
-           AND t.status IN ('resolved', 'closed')
+         WHERE t.status IN ('resolved', 'closed')
            AND t.overdue_at IS NULL
+           AND t.updated_at <= COALESCE(
+             t.resolution_due_at,
+             t.created_at + make_interval(mins => COALESCE(p.resolution_sla_minutes, 60))
+           )
        )::text AS within_sla,
-       count(*) FILTER (WHERE t.overdue_at IS NOT NULL)::text AS breached
+       count(*) FILTER (
+         WHERE t.overdue_at IS NOT NULL
+           OR (
+             t.status IN ('resolved', 'closed')
+             AND t.updated_at > COALESCE(
+               t.resolution_due_at,
+               t.created_at + make_interval(mins => COALESCE(p.resolution_sla_minutes, 60))
+             )
+           )
+           OR (
+             t.status NOT IN ('resolved', 'closed')
+             AND now() > COALESCE(
+               t.resolution_due_at,
+               t.created_at + make_interval(mins => COALESCE(p.resolution_sla_minutes, 60))
+             )
+           )
+       )::text AS breached
      FROM tickets t
      LEFT JOIN users u ON u.org_id = t.org_id AND u.id = t.assignee_id
+     LEFT JOIN organization_sla_policies p ON p.org_id = t.org_id AND p.priority = t.priority
      WHERE ${whereClause}
      GROUP BY t.assignee_id, u.name
      ORDER BY count(*) DESC, coalesce(u.name, 'Unassigned') ASC`,
