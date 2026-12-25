@@ -3,6 +3,7 @@ import { AppError } from '../errors.js';
 import { publishEvent } from '../events/events.js';
 import { canBeAssignee, canCreateTicket, canUpdateTicket } from '../permissions.js';
 import type { Queryable } from '../repositories/orgs.repo.js';
+import { recordTicketHistory } from '../repositories/ticketHistory.repo.js';
 import {
   createTicket as createTicketRepo,
   findTicketById,
@@ -119,6 +120,20 @@ export function createTicketsService(pool: pg.Pool, slaMinutes: number): Tickets
           },
           client,
         );
+        await recordTicketHistory(
+          actor.orgId,
+          {
+            ticketId: ticket.id,
+            actorId: actor.userId,
+            action: 'created',
+            details: {
+              priority: ticket.priority,
+              status: ticket.status,
+              assigneeName: ticket.assigneeName,
+            },
+          },
+          client,
+        );
         await publishEvent(client, {
           type: 'ticket.created',
           orgId: actor.orgId,
@@ -195,6 +210,49 @@ export function createTicketsService(pool: pg.Pool, slaMinutes: number): Tickets
         );
         if (!updated) {
           throw new AppError(409, 'TICKET_CLOSED', 'Closed tickets cannot be modified');
+        }
+
+        if (existing.status !== updated.status) {
+          await recordTicketHistory(
+            actor.orgId,
+            {
+              ticketId: updated.id,
+              actorId: actor.userId,
+              action: 'status_changed',
+              details: { from: existing.status, to: updated.status },
+            },
+            client,
+          );
+        }
+
+        if (existing.priority !== updated.priority) {
+          await recordTicketHistory(
+            actor.orgId,
+            {
+              ticketId: updated.id,
+              actorId: actor.userId,
+              action: 'priority_changed',
+              details: { from: existing.priority, to: updated.priority },
+            },
+            client,
+          );
+        }
+
+        if (existing.assigneeId !== updated.assigneeId) {
+          await recordTicketHistory(
+            actor.orgId,
+            {
+              ticketId: updated.id,
+              actorId: actor.userId,
+              action: 'assignee_changed',
+              details: {
+                fromId: existing.assigneeId,
+                toId: updated.assigneeId,
+                toName: updated.assigneeName,
+              },
+            },
+            client,
+          );
         }
 
         await publishEvent(client, {

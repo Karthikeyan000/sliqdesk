@@ -142,6 +142,17 @@ export function createTicketsRouter(options: TicketsRouterOptions): Router {
     }
   });
 
+  router.get('/:id/history', requirePermission(canViewTickets), async (req, res, next) => {
+    try {
+      const auth = getAuthContext(req);
+      const ticketId = parseTicketId(req.params.id);
+      const history = await options.commentsService.listHistory(auth.orgId, ticketId);
+      res.json({ history });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.post('/:id/comments', requirePermission(canAddComment), async (req, res, next) => {
     try {
       const auth = getAuthContext(req);

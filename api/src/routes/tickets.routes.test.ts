@@ -111,6 +111,24 @@ function makeCommentsService(overrides: Partial<CommentsService> = {}): Comments
         },
       ];
     }),
+    listHistory: vi.fn(async (_orgId, ticketId) => {
+      if (ticketId === OTHER_ORG_TICKET_ID) {
+        throw new AppError(404, 'TICKET_NOT_FOUND', 'Ticket not found');
+      }
+      return [
+        {
+          id: '66666666-6666-6666-6666-666666666666',
+          orgId: ORG_A,
+          ticketId,
+          actorId: USER_ID,
+          actorName: 'Alice',
+          actorRole: 'agent',
+          action: 'created',
+          details: { priority: 'high', status: 'open' },
+          createdAt: new Date('2026-01-01T10:00:00.000Z'),
+        },
+      ];
+    }),
     addComment: vi.fn(async (actor, ticketId, body) => {
       if (ticketId === OTHER_ORG_TICKET_ID) {
         throw new AppError(404, 'TICKET_NOT_FOUND', 'Ticket not found');
@@ -179,6 +197,9 @@ describe('tickets and comments routes', () => {
     );
     expect(
       (await request(app).get(`/api/tickets/${TICKET_ID}/comments`).set('Cookie', cookie)).status,
+    ).toBe(200);
+    expect(
+      (await request(app).get(`/api/tickets/${TICKET_ID}/history`).set('Cookie', cookie)).status,
     ).toBe(200);
 
     expect(
@@ -264,6 +285,10 @@ describe('tickets and comments routes', () => {
     ).toBe(404);
     expect(
       (await request(app).get(`/api/tickets/${OTHER_ORG_TICKET_ID}/comments`).set('Cookie', cookie))
+        .status,
+    ).toBe(404);
+    expect(
+      (await request(app).get(`/api/tickets/${OTHER_ORG_TICKET_ID}/history`).set('Cookie', cookie))
         .status,
     ).toBe(404);
     expect(

@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import { publishEvent } from '../events/events.js';
+import { recordTicketHistory } from '../repositories/ticketHistory.repo.js';
 
 export interface FlaggedTicket {
   id: string;
@@ -26,6 +27,16 @@ export async function flagOverdueTickets(pool: pg.Pool): Promise<FlaggedTicket[]
     const flagged: FlaggedTicket[] = [];
     for (const row of result.rows) {
       flagged.push({ id: row.id, orgId: row.org_id });
+      await recordTicketHistory(
+        row.org_id,
+        {
+          ticketId: row.id,
+          actorId: null,
+          action: 'sla_overdue',
+          details: {},
+        },
+        client,
+      );
       await publishEvent(client, {
         type: 'ticket.overdue',
         orgId: row.org_id,

@@ -7,14 +7,19 @@ import {
   listComments as listCommentsRepo,
 } from '../repositories/comments.repo.js';
 import {
+  listTicketHistory as listTicketHistoryRepo,
+  recordTicketHistory,
+} from '../repositories/ticketHistory.repo.js';
+import {
   clearTicketSlaOnComment,
   findTicketById,
   lockTicketById,
 } from '../repositories/tickets.repo.js';
-import type { AuthContext, CommentRow } from '../types.js';
+import type { AuthContext, CommentRow, TicketHistoryRow } from '../types.js';
 
 export interface CommentsService {
   listComments(orgId: string, ticketId: string): Promise<CommentRow[]>;
+  listHistory(orgId: string, ticketId: string): Promise<TicketHistoryRow[]>;
   addComment(actor: AuthContext, ticketId: string, body: string): Promise<CommentRow>;
 }
 
@@ -26,6 +31,14 @@ export function createCommentsService(pool: pg.Pool): CommentsService {
         throw new AppError(404, 'TICKET_NOT_FOUND', 'Ticket not found');
       }
       return listCommentsRepo(orgId, ticketId, pool);
+    },
+
+    async listHistory(orgId: string, ticketId: string): Promise<TicketHistoryRow[]> {
+      const ticket = await findTicketById(orgId, ticketId, pool);
+      if (!ticket) {
+        throw new AppError(404, 'TICKET_NOT_FOUND', 'Ticket not found');
+      }
+      return listTicketHistoryRepo(orgId, ticketId, pool);
     },
 
     async addComment(actor: AuthContext, ticketId: string, body: string): Promise<CommentRow> {
@@ -47,6 +60,16 @@ export function createCommentsService(pool: pg.Pool): CommentsService {
         const comment = await createCommentRepo(actor.orgId, ticketId, actor.userId, body, client);
         // Only Admin/Agent can comment, so every accepted comment clears SLA deadline and overdue flag.
         await clearTicketSlaOnComment(actor.orgId, ticketId, client);
+        await recordTicketHistory(
+          actor.orgId,
+          {
+            ticketId,
+            actorId: actor.userId,
+            action: 'comment_added',
+            details: { commentId: comment.id },
+          },
+          client,
+        );
         await publishEvent(client, {
           type: 'comment.created',
           orgId: actor.orgId,
