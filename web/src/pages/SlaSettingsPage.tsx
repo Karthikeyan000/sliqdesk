@@ -98,14 +98,12 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
-      {savedNotice && (
-        <div className="alert alert-success">SLA settings saved for this organization.</div>
-      )}
+      {savedNotice && <div className="alert alert-success">SLA settings saved.</div>}
 
       <div className="card">
         <p className="muted" style={{ marginTop: 0 }}>
           Configure SLA targets used for new and escalated <strong>high</strong> /{' '}
-          <strong>urgent</strong> tickets in your organization.
+          <strong>urgent</strong> tickets.
         </p>
 
         {loading ? (
@@ -233,7 +231,7 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
       <ConfirmModal
         open={confirmOpen}
         title="Save SLA settings?"
-        message={`Set First Response SLA to ${firstResponseMinutes} minutes and Resolution SLA to ${resolutionMinutes} minutes for this organization?`}
+        message={`Set First Response SLA to ${firstResponseMinutes} minutes and Resolution SLA to ${resolutionMinutes} minutes?`}
         confirmLabel="Save settings"
         busy={saving}
         onCancel={() => setConfirmOpen(false)}
