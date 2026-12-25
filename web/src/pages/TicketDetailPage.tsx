@@ -415,6 +415,10 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
                           h.details.to === 'closed')),
                   );
                   const stoppedMs = stopEntry ? new Date(stopEntry.createdAt).getTime() : null;
+                  const hasResponseOrStop = comments.length > 0 || stopEntry !== undefined;
+                  if (!hasResponseOrStop) {
+                    return <span className="badge badge-status-closed">Not active</span>;
+                  }
                   const label =
                     ticket.status === 'in_progress' ||
                     ticket.status === 'resolved' ||
