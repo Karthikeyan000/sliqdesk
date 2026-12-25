@@ -134,7 +134,7 @@ All errors share one JSON shape: `{ "error": { "code", "message", "details" } }`
 | Frontend (auth, list, detail, comments, members, live updates) | Done | Role-aware controls, URL routing, collapsible sidebar, live SSE refetch and SLA alert banner. |
 | Docker Compose one-command startup | Done | Last clean-clone verification ran at Phase 8; re-verify clean clone after merging `dev` to `main` before submitting. |
 | Seed data (2 orgs, 3 roles each, sample tickets) | Done | Idempotent `api/src/db/seed.ts` runs automatically after migrations on startup. |
-| Unit tests & linting | Done | One command each (`npm test`, `npm run lint`, `npm run format:check`, `npm run typecheck`); 66 unit/route tests passing. |
+| Unit tests & linting | Done | One command each (`npm test`, `npm run lint`, `npm run format:check`, `npm run typecheck`); 70 unit/route tests passing. |
 | Public GitHub/GitLab repository | Partial | Repository exists under `Karthikeyan000/sliqdesk` as private with latest features on `dev`; merge `dev` -> `main` and switch to public before submission. |
 
 ### Optional extras & additional features added
@@ -150,9 +150,9 @@ All errors share one JSON shape: `{ "error": { "code", "message", "details" } }`
 | Search & sorting on Tickets and Members tables | Done | Server-side parameterized `ILIKE` search + allowlisted `ORDER BY` (with logical priority order) on `/tickets`; instant search & sorting on `/members`. |
 | URL routing, Profile dropdown, Confirmation modals | Done | Real History API routes (`/dashboard`, `/tickets*`, `/members*`, `/settings*`), collapsible sidebar with `SD` icon, org name in topbar, profile avatar popover, and `ConfirmModal` on all submit/destructive actions. |
 | Per-org rate limiting | Not done | Signup/login rate limit is currently in-memory per-IP. |
-| Redis caching & distributed rate limiting | Not done | Intentionally deferred to keep core build simple and avoid stale role/session invalidation bugs. |
+| Redis caching & distributed rate limiting | Done | `redis:7-alpine` caches org-scoped lookups (`org:{orgId}:lookups`) and SLA settings (`org:{orgId}:sla`) with write-through invalidation and backs auth rate limiting; sessions and user roles intentionally stay in PostgreSQL with graceful fallback to Postgres if Redis is unavailable. |
 | Integration/E2E tests against live DB | Not done | Optional extra; core logic covered by unit and `supertest` route tests. |
-| CI pipeline | Not done | Optional extra listed in the brief. |
+| CI pipeline | Done | GitHub Actions workflow (`.github/workflows/ci.yml`) runs format check, lint, typecheck, tests, and builds on `dev`/`main` pushes and PRs. |
 
 ## Assumptions
 
