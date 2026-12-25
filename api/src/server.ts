@@ -4,6 +4,7 @@ import { checkDatabase, createPool } from './db/pool.js';
 import { createPgEventListener } from './events/pg.listener.js';
 import { SseHub } from './events/sse.hub.js';
 import { createLogger } from './logger.js';
+import { createPoolDashboardLoader } from './routes/dashboard.routes.js';
 import { createAuthService } from './services/auth.service.js';
 import { createCommentsService } from './services/comments.service.js';
 import { createMembersService } from './services/members.service.js';
@@ -42,6 +43,10 @@ async function main(): Promise<void> {
     events: {
       authService,
       sseHub,
+    },
+    dashboard: {
+      authService,
+      loadDashboard: createPoolDashboardLoader(pool),
     },
   });
 
