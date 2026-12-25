@@ -7,7 +7,10 @@ import { canManageMembers } from '../permissions.js';
 import type { AuthService } from '../services/auth.service.js';
 import type { MembersService } from '../services/members.service.js';
 
-const roleSchema = z.enum(['admin', 'agent', 'viewer']);
+const roleSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-z][a-z0-9_]{1,39}$/);
 const uuidSchema = z.string().uuid();
 
 const addMemberSchema = z.object({

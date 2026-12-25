@@ -3,6 +3,7 @@ import { hashPassword, verifyPassword } from '../auth/passwords.js';
 import { generateSessionToken, hashSessionToken } from '../auth/tokens.js';
 import { AppError } from '../errors.js';
 import { publishEvent } from '../events/events.js';
+import { seedDefaultLookupsForOrg } from '../repositories/lookups.repo.js';
 import { createOrganization } from '../repositories/orgs.repo.js';
 import {
   createSession,
@@ -61,6 +62,7 @@ export function createAuthService(pool: pg.Pool, sessionTtlHours: number): AuthS
       try {
         await client.query('BEGIN');
         const org = await createOrganization(client, input.orgName);
+        await seedDefaultLookupsForOrg(org.id, client);
         const user = await createUser(
           org.id,
           {

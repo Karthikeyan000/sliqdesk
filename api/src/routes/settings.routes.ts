@@ -19,8 +19,12 @@ import {
 import type { AuthService } from '../services/auth.service.js';
 import type { TicketPriority } from '../types.js';
 
-const prioritySchema = z.enum(['low', 'medium', 'high', 'urgent']);
-const clockStopStatusSchema = z.enum(['in_progress', 'resolved', 'closed']);
+const lookupKeySchema = z
+  .string()
+  .trim()
+  .regex(/^[a-z][a-z0-9_]{1,39}$/);
+const prioritySchema = lookupKeySchema;
+const clockStopStatusSchema = lookupKeySchema;
 
 const updatePolicySchema = z.object({
   firstResponseSlaMinutes: z.coerce.number().int().min(1).max(10080),

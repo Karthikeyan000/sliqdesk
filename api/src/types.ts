@@ -1,6 +1,6 @@
-export type Role = 'admin' | 'agent' | 'viewer';
-export type TicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
-export type TicketPriority = 'low' | 'medium' | 'high' | 'urgent';
+export type Role = 'admin' | 'agent' | 'viewer' | (string & {});
+export type TicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed' | (string & {});
+export type TicketPriority = 'low' | 'medium' | 'high' | 'urgent' | (string & {});
 
 export interface AuthContext {
   userId: string;

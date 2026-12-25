@@ -2,7 +2,7 @@ import type pg from 'pg';
 import type { PaginationMeta, Role, TicketPriority } from '../types.js';
 import type { Queryable } from './orgs.repo.js';
 
-export type ClockStopStatus = 'in_progress' | 'resolved' | 'closed';
+export type ClockStopStatus = 'in_progress' | 'resolved' | 'closed' | (string & {});
 
 export interface OrgClockStopConfig {
   frtStopStatus: ClockStopStatus;
@@ -211,7 +211,10 @@ export async function getOrgSlaPolicies(
     if (existing) {
       return existing;
     }
-    const fallback = DEFAULT_POLICIES[priority];
+    const fallback = DEFAULT_POLICIES[priority] ?? {
+      firstResponseSlaMinutes: 30,
+      resolutionSlaMinutes: 240,
+    };
     return {
       orgId,
       priority,
@@ -246,10 +249,13 @@ export async function getSlaPolicyForPriority(
     [orgId, priority],
   );
   const row = result.rows[0];
+  const fallback = DEFAULT_POLICIES[priority] ?? {
+    firstResponseSlaMinutes: defaultMinutes,
+    resolutionSlaMinutes: 240,
+  };
   return {
     firstResponseSlaMinutes: row?.first_response_sla_minutes ?? defaultMinutes,
-    resolutionSlaMinutes:
-      row?.resolution_sla_minutes ?? DEFAULT_POLICIES[priority].resolutionSlaMinutes,
+    resolutionSlaMinutes: row?.resolution_sla_minutes ?? fallback.resolutionSlaMinutes,
     frtStopOnInProgress: row?.frt_stop_on_in_progress ?? true,
   };
 }
@@ -302,7 +308,10 @@ export async function updateOrgSlaPolicyWithHistory(
       };
     }
 
-    const fallback = DEFAULT_POLICIES[priority];
+    const fallback = DEFAULT_POLICIES[priority] ?? {
+      firstResponseSlaMinutes: 30,
+      resolutionSlaMinutes: 240,
+    };
 
     const result = await client.query<RawPolicyRow>(
       `INSERT INTO organization_sla_policies (

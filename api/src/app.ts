@@ -6,6 +6,11 @@ import { requireJsonContentType, requireSameOrigin } from './middleware/security
 import { createAuthRouter, type AuthRouterOptions } from './routes/auth.routes.js';
 import { createDashboardRouter, type DashboardRouterOptions } from './routes/dashboard.routes.js';
 import { createEventsRouter, type EventsRouterOptions } from './routes/events.routes.js';
+import {
+  createAdminLookupsRouter,
+  createPublicLookupsRouter,
+  type LookupsRouterOptions,
+} from './routes/lookups.routes.js';
 import { createMembersRouter, type MembersRouterOptions } from './routes/members.routes.js';
 import { createSettingsRouter, type SettingsRouterOptions } from './routes/settings.routes.js';
 import { createTicketsRouter, type TicketsRouterOptions } from './routes/tickets.routes.js';
@@ -21,6 +26,7 @@ export interface AppDependencies {
   events?: EventsRouterOptions;
   dashboard?: DashboardRouterOptions;
   settings?: SettingsRouterOptions;
+  lookups?: LookupsRouterOptions;
   uploads?: UploadsRouterOptions;
 }
 
@@ -87,6 +93,11 @@ export function createApp(deps: AppDependencies): Express {
 
   if (deps.settings) {
     app.use('/api/settings', createSettingsRouter(deps.settings));
+  }
+
+  if (deps.lookups) {
+    app.use('/api/lookups', createPublicLookupsRouter(deps.lookups));
+    app.use('/api/settings', createAdminLookupsRouter(deps.lookups));
   }
 
   if (deps.uploads) {

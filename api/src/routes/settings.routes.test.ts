@@ -175,7 +175,7 @@ describe('/api/settings', () => {
     expect(
       (
         await request(app)
-          .patch('/api/settings/critical')
+          .patch('/api/settings/INVALID!')
           .set('Origin', CORS_ORIGIN)
           .set('Cookie', cookie)
           .send({ firstResponseSlaMinutes: 5, resolutionSlaMinutes: 60 })

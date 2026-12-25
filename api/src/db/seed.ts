@@ -4,6 +4,7 @@ import pg from 'pg';
 import { hashPassword } from '../auth/passwords.js';
 import { loadConfig } from '../config.js';
 import { createLogger } from '../logger.js';
+import { seedDefaultLookupsForOrg } from '../repositories/lookups.repo.js';
 import type { Role, TicketPriority, TicketStatus } from '../types.js';
 
 interface SeedUser {
@@ -215,6 +216,7 @@ async function ensureUser(client: pg.PoolClient, orgId: string, user: SeedUser):
 
 async function seedOrg(client: pg.PoolClient, orgSeed: SeedOrg): Promise<boolean> {
   const orgId = await ensureOrganization(client, orgSeed.name);
+  await seedDefaultLookupsForOrg(orgId, client);
   const userIds = new Map<string, string>();
 
   for (const user of orgSeed.users) {
