@@ -3,7 +3,7 @@ import { AppError } from '../errors.js';
 import { publishEvent } from '../events/events.js';
 import { canBeAssignee, canCreateTicket, canUpdateTicket } from '../permissions.js';
 import type { Queryable } from '../repositories/orgs.repo.js';
-import { getFirstResponseSlaForPriority } from '../repositories/settings.repo.js';
+import { getSlaPolicyForPriority } from '../repositories/settings.repo.js';
 import { recordTicketHistory } from '../repositories/ticketHistory.repo.js';
 import {
   createTicket as createTicketRepo,
@@ -108,13 +108,17 @@ export function createTicketsService(pool: pg.Pool, slaMinutes: number): Tickets
           await assertValidAssignee(actor.orgId, assigneeId, client);
         }
 
-        const firstResponseMinutes = await getFirstResponseSlaForPriority(
+        const policy = await getSlaPolicyForPriority(
           actor.orgId,
           input.priority,
           slaMinutes,
           client,
         );
-        const slaDueAt = computeSlaOnCreate(input.priority, new Date(), firstResponseMinutes);
+        const slaDueAt = computeSlaOnCreate(
+          input.priority,
+          new Date(),
+          policy.firstResponseSlaMinutes,
+        );
         const ticket = await createTicketRepo(
           actor.orgId,
           {
@@ -194,12 +198,7 @@ export function createTicketsService(pool: pg.Pool, slaMinutes: number): Tickets
           await assertValidAssignee(actor.orgId, nextAssigneeId, client);
         }
 
-        const firstResponseMinutes = await getFirstResponseSlaForPriority(
-          actor.orgId,
-          nextPriority,
-          slaMinutes,
-          client,
-        );
+        const policy = await getSlaPolicyForPriority(actor.orgId, nextPriority, slaMinutes, client);
         const slaDueAt = computeSlaOnUpdate({
           currentStatus: existing.status,
           currentPriority: existing.priority,
@@ -207,7 +206,8 @@ export function createTicketsService(pool: pg.Pool, slaMinutes: number): Tickets
           nextStatus,
           nextPriority,
           now: new Date(),
-          slaMinutes: firstResponseMinutes,
+          slaMinutes: policy.firstResponseSlaMinutes,
+          stopOnInProgress: policy.frtStopOnInProgress,
         });
 
         const updated = await updateOpenTicket(

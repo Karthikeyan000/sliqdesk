@@ -7,12 +7,14 @@ export interface OrgSlaPolicy {
   priority: TicketPriority;
   firstResponseSlaMinutes: number;
   resolutionSlaMinutes: number;
+  frtStopOnInProgress: boolean;
   updatedAt: Date;
 }
 
 export interface UpdateOrgSlaPolicyInput {
   firstResponseSlaMinutes: number;
   resolutionSlaMinutes: number;
+  frtStopOnInProgress: boolean;
 }
 
 export interface OrgSettingsHistoryRow {
@@ -26,6 +28,7 @@ export interface OrgSettingsHistoryRow {
   firstResponseSlaMinutes: number;
   previousResolutionSlaMinutes: number | null;
   resolutionSlaMinutes: number;
+  frtStopOnInProgress: boolean | null;
   createdAt: Date;
 }
 
@@ -39,6 +42,7 @@ interface RawPolicyRow {
   priority: TicketPriority;
   first_response_sla_minutes: number;
   resolution_sla_minutes: number;
+  frt_stop_on_in_progress: boolean;
   updated_at: Date;
 }
 
@@ -53,6 +57,7 @@ interface RawHistoryRow {
   first_response_sla_minutes: number;
   previous_resolution_sla_minutes: number | null;
   resolution_sla_minutes: number;
+  frt_stop_on_in_progress: boolean | null;
   created_at: Date;
 }
 
@@ -74,7 +79,8 @@ export async function getOrgSlaPolicies(
   db: Queryable,
 ): Promise<OrgSlaPolicy[]> {
   const result = await db.query<RawPolicyRow>(
-    `SELECT org_id, priority, first_response_sla_minutes, resolution_sla_minutes, updated_at
+    `SELECT org_id, priority, first_response_sla_minutes, resolution_sla_minutes,
+            frt_stop_on_in_progress, updated_at
      FROM organization_sla_policies
      WHERE org_id = $1`,
     [orgId],
@@ -87,6 +93,7 @@ export async function getOrgSlaPolicies(
       priority: row.priority,
       firstResponseSlaMinutes: row.first_response_sla_minutes,
       resolutionSlaMinutes: row.resolution_sla_minutes,
+      frtStopOnInProgress: row.frt_stop_on_in_progress,
       updatedAt: row.updated_at,
     });
   }
@@ -105,24 +112,32 @@ export async function getOrgSlaPolicies(
           ? defaultHighUrgentFirstResponseMinutes
           : fallback.firstResponseSlaMinutes,
       resolutionSlaMinutes: fallback.resolutionSlaMinutes,
+      frtStopOnInProgress: true,
       updatedAt: new Date(),
     };
   });
 }
 
-export async function getFirstResponseSlaForPriority(
+export async function getSlaPolicyForPriority(
   orgId: string,
   priority: TicketPriority,
   defaultMinutes: number,
   db: Queryable,
-): Promise<number> {
-  const result = await db.query<{ first_response_sla_minutes: number }>(
-    `SELECT first_response_sla_minutes
+): Promise<{ firstResponseSlaMinutes: number; frtStopOnInProgress: boolean }> {
+  const result = await db.query<{
+    first_response_sla_minutes: number;
+    frt_stop_on_in_progress: boolean;
+  }>(
+    `SELECT first_response_sla_minutes, frt_stop_on_in_progress
      FROM organization_sla_policies
      WHERE org_id = $1 AND priority = $2`,
     [orgId, priority],
   );
-  return result.rows[0]?.first_response_sla_minutes ?? defaultMinutes;
+  const row = result.rows[0];
+  return {
+    firstResponseSlaMinutes: row?.first_response_sla_minutes ?? defaultMinutes,
+    frtStopOnInProgress: row?.frt_stop_on_in_progress ?? true,
+  };
 }
 
 export async function updateOrgSlaPolicyWithHistory(
@@ -139,8 +154,9 @@ export async function updateOrgSlaPolicyWithHistory(
     const prevResult = await client.query<{
       first_response_sla_minutes: number;
       resolution_sla_minutes: number;
+      frt_stop_on_in_progress: boolean;
     }>(
-      `SELECT first_response_sla_minutes, resolution_sla_minutes
+      `SELECT first_response_sla_minutes, resolution_sla_minutes, frt_stop_on_in_progress
        FROM organization_sla_policies
        WHERE org_id = $1 AND priority = $2
        FOR UPDATE`,
@@ -150,10 +166,12 @@ export async function updateOrgSlaPolicyWithHistory(
     if (
       prev &&
       prev.first_response_sla_minutes === input.firstResponseSlaMinutes &&
-      prev.resolution_sla_minutes === input.resolutionSlaMinutes
+      prev.resolution_sla_minutes === input.resolutionSlaMinutes &&
+      prev.frt_stop_on_in_progress === input.frtStopOnInProgress
     ) {
       const existing = await client.query<RawPolicyRow>(
-        `SELECT org_id, priority, first_response_sla_minutes, resolution_sla_minutes, updated_at
+        `SELECT org_id, priority, first_response_sla_minutes, resolution_sla_minutes,
+                frt_stop_on_in_progress, updated_at
          FROM organization_sla_policies
          WHERE org_id = $1 AND priority = $2`,
         [orgId, priority],
@@ -168,6 +186,7 @@ export async function updateOrgSlaPolicyWithHistory(
         priority: existingRow.priority,
         firstResponseSlaMinutes: existingRow.first_response_sla_minutes,
         resolutionSlaMinutes: existingRow.resolution_sla_minutes,
+        frtStopOnInProgress: existingRow.frt_stop_on_in_progress,
         updatedAt: existingRow.updated_at,
       };
     }
@@ -176,15 +195,24 @@ export async function updateOrgSlaPolicyWithHistory(
 
     const result = await client.query<RawPolicyRow>(
       `INSERT INTO organization_sla_policies (
-         org_id, priority, first_response_sla_minutes, resolution_sla_minutes, updated_at
+         org_id, priority, first_response_sla_minutes, resolution_sla_minutes,
+         frt_stop_on_in_progress, updated_at
        )
-       VALUES ($1, $2, $3, $4, now())
+       VALUES ($1, $2, $3, $4, $5, now())
        ON CONFLICT (org_id, priority) DO UPDATE
          SET first_response_sla_minutes = EXCLUDED.first_response_sla_minutes,
              resolution_sla_minutes = EXCLUDED.resolution_sla_minutes,
+             frt_stop_on_in_progress = EXCLUDED.frt_stop_on_in_progress,
              updated_at = now()
-       RETURNING org_id, priority, first_response_sla_minutes, resolution_sla_minutes, updated_at`,
-      [orgId, priority, input.firstResponseSlaMinutes, input.resolutionSlaMinutes],
+       RETURNING org_id, priority, first_response_sla_minutes, resolution_sla_minutes,
+                 frt_stop_on_in_progress, updated_at`,
+      [
+        orgId,
+        priority,
+        input.firstResponseSlaMinutes,
+        input.resolutionSlaMinutes,
+        input.frtStopOnInProgress,
+      ],
     );
     const row = result.rows[0];
     if (!row) {
@@ -199,9 +227,10 @@ export async function updateOrgSlaPolicyWithHistory(
          previous_first_response_sla_minutes,
          first_response_sla_minutes,
          previous_resolution_sla_minutes,
-         resolution_sla_minutes
+         resolution_sla_minutes,
+         frt_stop_on_in_progress
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
       [
         orgId,
         priority,
@@ -213,6 +242,7 @@ export async function updateOrgSlaPolicyWithHistory(
         input.firstResponseSlaMinutes,
         prev?.resolution_sla_minutes ?? fallback.resolutionSlaMinutes,
         input.resolutionSlaMinutes,
+        input.frtStopOnInProgress,
       ],
     );
 
@@ -222,6 +252,7 @@ export async function updateOrgSlaPolicyWithHistory(
       priority: row.priority,
       firstResponseSlaMinutes: row.first_response_sla_minutes,
       resolutionSlaMinutes: row.resolution_sla_minutes,
+      frtStopOnInProgress: row.frt_stop_on_in_progress,
       updatedAt: row.updated_at,
     };
   } catch (err) {
@@ -251,6 +282,7 @@ export async function listOrgSettingsHistory(
             h.first_response_sla_minutes,
             h.previous_resolution_sla_minutes,
             h.resolution_sla_minutes,
+            h.frt_stop_on_in_progress,
             h.created_at
      FROM organization_settings_history h
      LEFT JOIN users u ON u.org_id = h.org_id AND u.id = h.actor_id
@@ -272,6 +304,7 @@ export async function listOrgSettingsHistory(
       firstResponseSlaMinutes: row.first_response_sla_minutes,
       previousResolutionSlaMinutes: row.previous_resolution_sla_minutes,
       resolutionSlaMinutes: row.resolution_sla_minutes,
+      frtStopOnInProgress: row.frt_stop_on_in_progress,
       createdAt: row.created_at,
     })),
     pagination: {

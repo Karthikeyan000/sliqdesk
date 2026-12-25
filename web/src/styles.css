@@ -1134,6 +1134,32 @@ tbody tr:last-child td {
   line-height: 1.4;
 }
 
+.checkbox-inline {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sla-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.85rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+
+.sla-strip-label {
+  font-weight: 700;
+  color: var(--navy);
+}
+
 .inline-link {
   background: none;
   border: none;

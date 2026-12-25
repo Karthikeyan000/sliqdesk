@@ -15,15 +15,20 @@ interface SlaSettingsPageProps {
 interface DraftValues {
   firstResponseSlaMinutes: string;
   resolutionSlaMinutes: string;
+  frtStopOnInProgress: boolean;
 }
 
 export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
   const [policies, setPolicies] = useState<OrgSlaPolicy[]>([]);
   const [drafts, setDrafts] = useState<Record<TicketPriority, DraftValues>>({
-    urgent: { firstResponseSlaMinutes: '2', resolutionSlaMinutes: '30' },
-    high: { firstResponseSlaMinutes: '5', resolutionSlaMinutes: '60' },
-    medium: { firstResponseSlaMinutes: '30', resolutionSlaMinutes: '240' },
-    low: { firstResponseSlaMinutes: '60', resolutionSlaMinutes: '480' },
+    urgent: { firstResponseSlaMinutes: '2', resolutionSlaMinutes: '30', frtStopOnInProgress: true },
+    high: { firstResponseSlaMinutes: '5', resolutionSlaMinutes: '60', frtStopOnInProgress: true },
+    medium: {
+      firstResponseSlaMinutes: '30',
+      resolutionSlaMinutes: '240',
+      frtStopOnInProgress: true,
+    },
+    low: { firstResponseSlaMinutes: '60', resolutionSlaMinutes: '480', frtStopOnInProgress: true },
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -51,6 +56,7 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
           next[p.priority] = {
             firstResponseSlaMinutes: String(p.firstResponseSlaMinutes),
             resolutionSlaMinutes: String(p.resolutionSlaMinutes),
+            frtStopOnInProgress: p.frtStopOnInProgress,
           };
         }
         return next;
@@ -80,7 +86,11 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
     void loadHistory(historyPage);
   }, [loadHistory, historyPage]);
 
-  const updateDraft = (priority: TicketPriority, field: keyof DraftValues, value: string) => {
+  const updateDraft = <K extends keyof DraftValues>(
+    priority: TicketPriority,
+    field: K,
+    value: DraftValues[K],
+  ) => {
     setDrafts((prev) => ({
       ...prev,
       [priority]: {
@@ -100,6 +110,7 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
       await api.updateSlaPolicy(pendingPriority, {
         firstResponseSlaMinutes: Number(draft.firstResponseSlaMinutes),
         resolutionSlaMinutes: Number(draft.resolutionSlaMinutes),
+        frtStopOnInProgress: draft.frtStopOnInProgress,
       });
       setSavedNotice(`${pendingPriority.toUpperCase()} SLA settings saved.`);
       setPendingPriority(null);
@@ -142,6 +153,7 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
                 <th>Priority</th>
                 <th>First Response SLA (min)</th>
                 <th>Resolution SLA (min)</th>
+                <th>Stop FRT on in_progress</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -150,7 +162,8 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
                 const draft = drafts[policy.priority];
                 const isDirty =
                   Number(draft.firstResponseSlaMinutes) !== policy.firstResponseSlaMinutes ||
-                  Number(draft.resolutionSlaMinutes) !== policy.resolutionSlaMinutes;
+                  Number(draft.resolutionSlaMinutes) !== policy.resolutionSlaMinutes ||
+                  draft.frtStopOnInProgress !== policy.frtStopOnInProgress;
                 return (
                   <tr key={policy.priority}>
                     <td>
@@ -163,7 +176,7 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
                         type="number"
                         min={1}
                         max={10080}
-                        style={{ width: 120 }}
+                        style={{ width: 110 }}
                         value={draft.firstResponseSlaMinutes}
                         onChange={(e) =>
                           updateDraft(policy.priority, 'firstResponseSlaMinutes', e.target.value)
@@ -175,12 +188,24 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
                         type="number"
                         min={1}
                         max={43200}
-                        style={{ width: 120 }}
+                        style={{ width: 110 }}
                         value={draft.resolutionSlaMinutes}
                         onChange={(e) =>
                           updateDraft(policy.priority, 'resolutionSlaMinutes', e.target.value)
                         }
                       />
+                    </td>
+                    <td>
+                      <label className="checkbox-inline">
+                        <input
+                          type="checkbox"
+                          checked={draft.frtStopOnInProgress}
+                          onChange={(e) =>
+                            updateDraft(policy.priority, 'frtStopOnInProgress', e.target.checked)
+                          }
+                        />
+                        <span>{draft.frtStopOnInProgress ? 'Yes' : 'No'}</span>
+                      </label>
                     </td>
                     <td>
                       <button

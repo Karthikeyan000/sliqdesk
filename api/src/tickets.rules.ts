@@ -40,10 +40,15 @@ export interface SlaUpdateContext {
   nextPriority: TicketPriority;
   now: Date;
   slaMinutes: number;
+  stopOnInProgress?: boolean;
 }
 
 export function computeSlaOnUpdate(ctx: SlaUpdateContext): Date | null {
   if (ctx.nextStatus === 'resolved' || ctx.nextStatus === 'closed') {
+    return null;
+  }
+
+  if (ctx.stopOnInProgress && ctx.nextStatus === 'in_progress') {
     return null;
   }
 

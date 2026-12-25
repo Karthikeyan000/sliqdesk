@@ -21,6 +21,7 @@ const prioritySchema = z.enum(['low', 'medium', 'high', 'urgent']);
 const updatePolicySchema = z.object({
   firstResponseSlaMinutes: z.coerce.number().int().min(1).max(10080),
   resolutionSlaMinutes: z.coerce.number().int().min(1).max(43200),
+  frtStopOnInProgress: z.boolean().default(true),
 });
 
 const historyQuerySchema = z.object({

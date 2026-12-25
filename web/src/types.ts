@@ -95,6 +95,7 @@ export interface OrgSlaPolicy {
   priority: TicketPriority;
   firstResponseSlaMinutes: number;
   resolutionSlaMinutes: number;
+  frtStopOnInProgress: boolean;
   updatedAt: string;
 }
 
@@ -109,6 +110,7 @@ export interface OrgSettingsHistoryItem {
   firstResponseSlaMinutes: number;
   previousResolutionSlaMinutes: number | null;
   resolutionSlaMinutes: number;
+  frtStopOnInProgress: boolean | null;
   createdAt: string;
 }
 

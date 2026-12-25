@@ -167,7 +167,11 @@ export const api = {
   },
   updateSlaPolicy(
     priority: TicketPriority,
-    input: { firstResponseSlaMinutes: number; resolutionSlaMinutes: number },
+    input: {
+      firstResponseSlaMinutes: number;
+      resolutionSlaMinutes: number;
+      frtStopOnInProgress: boolean;
+    },
   ): Promise<{ policy: OrgSlaPolicy }> {
     return request(`/api/settings/${priority}`, { method: 'PATCH', body: JSON.stringify(input) });
   },

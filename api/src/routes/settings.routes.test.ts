@@ -43,6 +43,7 @@ describe('/api/settings', () => {
       priority: 'urgent' as const,
       firstResponseSlaMinutes: 2,
       resolutionSlaMinutes: 30,
+      frtStopOnInProgress: true,
       updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     },
   ];
@@ -109,11 +110,12 @@ describe('/api/settings', () => {
       .patch('/api/settings/urgent')
       .set('Origin', CORS_ORIGIN)
       .set('Cookie', cookie)
-      .send({ firstResponseSlaMinutes: 5, resolutionSlaMinutes: 45 });
+      .send({ firstResponseSlaMinutes: 5, resolutionSlaMinutes: 45, frtStopOnInProgress: false });
     expect(patchRes.status).toBe(200);
     expect(updatePolicy).toHaveBeenCalledWith(ORG_A, USER_ID, 'urgent', {
       firstResponseSlaMinutes: 5,
       resolutionSlaMinutes: 45,
+      frtStopOnInProgress: false,
     });
 
     const histRes = await request(app)

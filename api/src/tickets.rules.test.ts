@@ -113,4 +113,32 @@ describe('SLA rules', () => {
       }),
     ).toBeNull();
   });
+
+  it('stops FRT clock on in_progress when configured, and keeps it running otherwise', () => {
+    expect(
+      computeSlaOnUpdate({
+        currentStatus: 'open',
+        currentPriority: 'urgent',
+        currentSlaDueAt: existingDeadline,
+        nextStatus: 'in_progress',
+        nextPriority: 'urgent',
+        now,
+        slaMinutes: 2,
+        stopOnInProgress: true,
+      }),
+    ).toBeNull();
+
+    expect(
+      computeSlaOnUpdate({
+        currentStatus: 'open',
+        currentPriority: 'urgent',
+        currentSlaDueAt: existingDeadline,
+        nextStatus: 'in_progress',
+        nextPriority: 'urgent',
+        now,
+        slaMinutes: 2,
+        stopOnInProgress: false,
+      }),
+    ).toEqual(existingDeadline);
+  });
 });
