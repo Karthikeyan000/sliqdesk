@@ -12,6 +12,59 @@ interface TicketsPageProps {
 
 type SortColumn = 'title' | 'status' | 'priority' | 'assignee' | 'sla';
 
+function formatSlaDuration(ms: number): string {
+  const absSec = Math.max(0, Math.floor(Math.abs(ms) / 1000));
+  const days = Math.floor(absSec / 86400);
+  const hours = Math.floor((absSec % 86400) / 3600);
+  const mins = Math.floor((absSec % 3600) / 60);
+  const secs = absSec % 60;
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${String(mins).padStart(2, '0')}m`;
+  if (mins > 0) return `${mins}m ${String(secs).padStart(2, '0')}s`;
+  return `${secs}s`;
+}
+
+function renderTicketSla(ticket: Ticket, nowMs: number) {
+  const createdMs = new Date(ticket.createdAt).getTime();
+  const targetMs = (ticket.resolutionSlaMinutes ?? 60) * 60_000;
+  const deadlineMs = ticket.resolutionDueAt
+    ? new Date(ticket.resolutionDueAt).getTime()
+    : createdMs + targetMs;
+
+  if (ticket.status === 'resolved' || ticket.status === 'closed') {
+    const resolvedMs = ticket.resolvedAt
+      ? new Date(ticket.resolvedAt).getTime()
+      : new Date(ticket.updatedAt).getTime();
+    const diffMs = deadlineMs - resolvedMs;
+    if (diffMs >= 0) {
+      return (
+        <span
+          className="badge badge-status-resolved"
+          title={`Resolved in ${formatSlaDuration(resolvedMs - createdMs)} (target ${ticket.resolutionSlaMinutes ?? 60}m)`}
+        >
+          {formatSlaDuration(diffMs)} left
+        </span>
+      );
+    }
+    return (
+      <span
+        className="badge badge-overdue"
+        title={`Resolved in ${formatSlaDuration(resolvedMs - createdMs)} (target ${ticket.resolutionSlaMinutes ?? 60}m)`}
+      >
+        -{formatSlaDuration(diffMs)}
+      </span>
+    );
+  }
+
+  const remainingMs = deadlineMs - nowMs;
+  if (remainingMs >= 0) {
+    return (
+      <span className="badge badge-status-in_progress">{formatSlaDuration(remainingMs)} left</span>
+    );
+  }
+  return <span className="badge badge-overdue">-{formatSlaDuration(remainingMs)}</span>;
+}
+
 export function TicketsPage({ user, refreshTick, onNewTicket, onSelectTicket }: TicketsPageProps) {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
@@ -28,8 +81,14 @@ export function TicketsPage({ user, refreshTick, onNewTicket, onSelectTicket }: 
   const [sortBy, setSortBy] = useState<SortColumn | 'createdAt'>('createdAt');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const toggleSort = (col: SortColumn) => {
     if (sortBy === col) {
@@ -211,17 +270,7 @@ export function TicketsPage({ user, refreshTick, onNewTicket, onSelectTicket }: 
                     </span>
                   </td>
                   <td>{ticket.assigneeName ?? 'Unassigned'}</td>
-                  <td>
-                    {ticket.overdueAt ? (
-                      <span className="badge badge-overdue">Overdue</span>
-                    ) : ticket.slaDueAt ? (
-                      <span className="muted">
-                        Due {new Date(ticket.slaDueAt).toLocaleTimeString()}
-                      </span>
-                    ) : (
-                      <span className="muted">—</span>
-                    )}
-                  </td>
+                  <td>{renderTicketSla(ticket, nowMs)}</td>
                 </tr>
               ))}
             </tbody>

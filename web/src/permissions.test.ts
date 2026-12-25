@@ -26,6 +26,8 @@ function makeTicket(overrides: Partial<Ticket> = {}): Ticket {
     createdByName: 'User',
     slaDueAt: null,
     resolutionDueAt: null,
+    resolutionSlaMinutes: 60,
+    resolvedAt: null,
     overdueAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',

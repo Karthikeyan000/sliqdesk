@@ -24,6 +24,8 @@ export interface Ticket {
   createdByName: string;
   slaDueAt: string | null;
   resolutionDueAt: string | null;
+  resolutionSlaMinutes: number | null;
+  resolvedAt: string | null;
   overdueAt: string | null;
   createdAt: string;
   updatedAt: string;

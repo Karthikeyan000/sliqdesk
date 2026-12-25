@@ -30,6 +30,8 @@ const sampleTicket: TicketRow = {
   createdByName: 'Alice',
   slaDueAt: new Date('2026-01-01T10:02:00.000Z'),
   resolutionDueAt: new Date('2026-01-01T11:00:00.000Z'),
+  resolutionSlaMinutes: 60,
+  resolvedAt: null,
   overdueAt: null,
   createdAt: new Date('2026-01-01T10:00:00.000Z'),
   updatedAt: new Date('2026-01-01T10:00:00.000Z'),

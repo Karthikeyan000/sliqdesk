@@ -14,6 +14,8 @@ interface RawTicketRow {
   created_by_name: string;
   sla_due_at: Date | null;
   resolution_due_at: Date | null;
+  resolution_sla_minutes: number | null;
+  resolved_at: Date | null;
   overdue_at: Date | null;
   created_at: Date;
   updated_at: Date;
@@ -33,6 +35,8 @@ function mapTicket(row: RawTicketRow): TicketRow {
     createdByName: row.created_by_name,
     slaDueAt: row.sla_due_at,
     resolutionDueAt: row.resolution_due_at,
+    resolutionSlaMinutes: row.resolution_sla_minutes,
+    resolvedAt: row.resolved_at,
     overdueAt: row.overdue_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -43,10 +47,27 @@ const TICKET_SELECT_WITH_NAMES = `
   SELECT t.id, t.org_id, t.title, t.description, t.status, t.priority,
          t.assignee_id, a.name AS assignee_name,
          t.created_by, c.name AS created_by_name,
-         t.sla_due_at, t.resolution_due_at, t.overdue_at, t.created_at, t.updated_at
+         t.sla_due_at, t.resolution_due_at,
+         COALESCE(p.resolution_sla_minutes, 60) AS resolution_sla_minutes,
+         CASE
+           WHEN t.status IN ('resolved', 'closed') THEN COALESCE(
+             (
+               SELECT min(h.created_at)
+               FROM ticket_history h
+               WHERE h.org_id = t.org_id
+                 AND h.ticket_id = t.id
+                 AND h.action = 'status_changed'
+                 AND h.details->>'to' IN ('resolved', 'closed')
+             ),
+             t.updated_at
+           )
+           ELSE NULL
+         END AS resolved_at,
+         t.overdue_at, t.created_at, t.updated_at
   FROM tickets t
   INNER JOIN users c ON c.org_id = t.org_id AND c.id = t.created_by
   LEFT JOIN users a ON a.org_id = t.org_id AND a.id = t.assignee_id
+  LEFT JOIN organization_sla_policies p ON p.org_id = t.org_id AND p.priority = t.priority
 `;
 
 export type TicketSortBy = 'createdAt' | 'title' | 'status' | 'priority' | 'assignee' | 'sla';
