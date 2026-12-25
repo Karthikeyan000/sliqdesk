@@ -9,6 +9,7 @@ import type { Role } from '../types.js';
 const silentLogger = createLogger('silent');
 const CORS_ORIGIN = 'http://localhost:8080';
 const ORG_A = '11111111-1111-1111-1111-111111111111';
+const USER_ID = '22222222-2222-2222-2222-222222222222';
 
 function makeAuthService(roleByToken: Record<string, Role>): AuthService {
   return {
@@ -18,7 +19,7 @@ function makeAuthService(roleByToken: Record<string, Role>): AuthService {
     authenticate: vi.fn(async (token) => {
       if (!token || !(token in roleByToken)) return null;
       return {
-        userId: '22222222-2222-2222-2222-222222222222',
+        userId: USER_ID,
         orgId: ORG_A,
         orgName: 'Acme Support',
         role: roleByToken[token] as Role,
@@ -43,6 +44,11 @@ describe('/api/settings', () => {
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
   };
 
+  const sampleHistory = {
+    history: [],
+    pagination: { page: 1, pageSize: 10, total: 0, totalPages: 1 },
+  };
+
   it('returns 401 when unauthenticated and 403 for agent/viewer', async () => {
     const app = createApp({
       logger: silentLogger,
@@ -51,7 +57,8 @@ describe('/api/settings', () => {
       settings: {
         authService,
         getSettings: vi.fn(async () => sampleSettings),
-        updateSettings: vi.fn(async (_orgId, input) => ({ ...sampleSettings, ...input })),
+        updateSettings: vi.fn(async (_orgId, _actorId, input) => ({ ...sampleSettings, ...input })),
+        listHistory: vi.fn(async () => sampleHistory),
       },
     });
 
@@ -61,19 +68,26 @@ describe('/api/settings', () => {
         .status,
     ).toBe(403);
     expect(
-      (await request(app).get('/api/settings').set('Cookie', `${SESSION_COOKIE_NAME}=viewer-token`))
-        .status,
+      (
+        await request(app)
+          .get('/api/settings/history')
+          .set('Cookie', `${SESSION_COOKIE_NAME}=viewer-token`)
+      ).status,
     ).toBe(403);
   });
 
-  it('allows admin to read and update SLA settings scoped to session orgId', async () => {
+  it('allows admin to read settings, update with actorId, and paginate history', async () => {
     const getSettings = vi.fn(async () => sampleSettings);
-    const updateSettings = vi.fn(async (_orgId, input) => ({ ...sampleSettings, ...input }));
+    const updateSettings = vi.fn(async (_orgId, _actorId, input) => ({
+      ...sampleSettings,
+      ...input,
+    }));
+    const listHistory = vi.fn(async () => sampleHistory);
     const app = createApp({
       logger: silentLogger,
       checkHealth: async () => undefined,
       corsOrigin: CORS_ORIGIN,
-      settings: { authService, getSettings, updateSettings },
+      settings: { authService, getSettings, updateSettings, listHistory },
     });
     const cookie = `${SESSION_COOKIE_NAME}=admin-token`;
 
@@ -87,10 +101,16 @@ describe('/api/settings', () => {
       .set('Cookie', cookie)
       .send({ firstResponseSlaMinutes: 5, resolutionSlaMinutes: 120 });
     expect(patchRes.status).toBe(200);
-    expect(updateSettings).toHaveBeenCalledWith(ORG_A, {
+    expect(updateSettings).toHaveBeenCalledWith(ORG_A, USER_ID, {
       firstResponseSlaMinutes: 5,
       resolutionSlaMinutes: 120,
     });
+
+    const histRes = await request(app)
+      .get('/api/settings/history?page=2&pageSize=5')
+      .set('Cookie', cookie);
+    expect(histRes.status).toBe(200);
+    expect(listHistory).toHaveBeenCalledWith(ORG_A, { page: 2, pageSize: 5 });
   });
 
   it('rejects out-of-range SLA values with 400', async () => {
@@ -101,7 +121,8 @@ describe('/api/settings', () => {
       settings: {
         authService,
         getSettings: vi.fn(async () => sampleSettings),
-        updateSettings: vi.fn(async (_orgId, input) => ({ ...sampleSettings, ...input })),
+        updateSettings: vi.fn(async (_orgId, _actorId, input) => ({ ...sampleSettings, ...input })),
+        listHistory: vi.fn(async () => sampleHistory),
       },
     });
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
+import type { OrgSettingsHistoryItem, PaginationMeta } from '../types';
 
 interface SlaSettingsPageProps {
   onBack: () => void;
@@ -16,6 +17,15 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
 
+  const [history, setHistory] = useState<OrgSettingsHistoryItem[]>([]);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPagination, setHistoryPagination] = useState<PaginationMeta>({
+    page: 1,
+    pageSize: 5,
+    total: 0,
+    totalPages: 1,
+  });
+
   const loadSettings = useCallback(async () => {
     setError(null);
     try {
@@ -30,9 +40,23 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
     }
   }, []);
 
+  const loadHistory = useCallback(async (page: number) => {
+    try {
+      const result = await api.listSettingsHistory({ page, pageSize: 5 });
+      setHistory(result.history);
+      setHistoryPagination(result.pagination);
+    } catch {
+      // Keep existing history view if history fetch fails transiently.
+    }
+  }, []);
+
   useEffect(() => {
     void loadSettings();
   }, [loadSettings]);
+
+  useEffect(() => {
+    void loadHistory(historyPage);
+  }, [loadHistory, historyPage]);
 
   const handleSubmit = (evt: FormEvent) => {
     evt.preventDefault();
@@ -54,6 +78,8 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
       setUpdatedAt(result.settings.updatedAt);
       setConfirmOpen(false);
       setSavedNotice(true);
+      setHistoryPage(1);
+      await loadHistory(1);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to save settings');
       setConfirmOpen(false);
@@ -128,6 +154,79 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
               </p>
             )}
           </form>
+        )}
+      </div>
+
+      <div className="card">
+        <h3 className="card-title">Change History</h3>
+        {history.length === 0 ? (
+          <p className="muted" style={{ marginBottom: 0 }}>
+            No SLA configuration changes recorded yet.
+          </p>
+        ) : (
+          <>
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Changed By</th>
+                  <th>First Response SLA</th>
+                  <th>Resolution SLA</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.map((item) => (
+                  <tr key={item.id}>
+                    <td>{new Date(item.createdAt).toLocaleString()}</td>
+                    <td>
+                      {item.actorName ?? 'System'}
+                      {item.actorRole && (
+                        <>
+                          {' '}
+                          <span className="badge">{item.actorRole}</span>
+                        </>
+                      )}
+                    </td>
+                    <td>
+                      {item.previousFirstResponseSlaMinutes !== null
+                        ? `${item.previousFirstResponseSlaMinutes}m → ${item.firstResponseSlaMinutes}m`
+                        : `${item.firstResponseSlaMinutes}m`}
+                    </td>
+                    <td>
+                      {item.previousResolutionSlaMinutes !== null
+                        ? `${item.previousResolutionSlaMinutes}m → ${item.resolutionSlaMinutes}m`
+                        : `${item.resolutionSlaMinutes}m`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="pagination">
+              <span>
+                Page {historyPagination.page} of {historyPagination.totalPages} (
+                {historyPagination.total} total)
+              </span>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={historyPagination.page <= 1}
+                  onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={historyPagination.page >= historyPagination.totalPages}
+                  onClick={() => setHistoryPage((p) => p + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </>
         )}
       </div>
 

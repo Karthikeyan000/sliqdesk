@@ -97,6 +97,19 @@ export interface OrgSettings {
   updatedAt: string;
 }
 
+export interface OrgSettingsHistoryItem {
+  id: string;
+  orgId: string;
+  actorId: string | null;
+  actorName: string | null;
+  actorRole: Role | null;
+  previousFirstResponseSlaMinutes: number | null;
+  firstResponseSlaMinutes: number;
+  previousResolutionSlaMinutes: number | null;
+  resolutionSlaMinutes: number;
+  createdAt: string;
+}
+
 export interface DashboardData {
   year: number;
   month: number | null;

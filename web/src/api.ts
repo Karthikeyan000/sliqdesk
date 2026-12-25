@@ -2,6 +2,7 @@ import type {
   CommentItem,
   DashboardData,
   OrgSettings,
+  OrgSettingsHistoryItem,
   PaginationMeta,
   Role,
   Ticket,
@@ -169,5 +170,14 @@ export const api = {
     resolutionSlaMinutes: number;
   }): Promise<{ settings: OrgSettings }> {
     return request('/api/settings', { method: 'PATCH', body: JSON.stringify(input) });
+  },
+  listSettingsHistory(query: {
+    page?: number;
+    pageSize?: number;
+  }): Promise<{ history: OrgSettingsHistoryItem[]; pagination: PaginationMeta }> {
+    const params = new URLSearchParams();
+    if (query.page) params.set('page', String(query.page));
+    if (query.pageSize) params.set('pageSize', String(query.pageSize));
+    return request(`/api/settings/history?${params.toString()}`);
   },
 };
