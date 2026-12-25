@@ -25,14 +25,7 @@ export function isSlaPriority(priority: TicketPriority): boolean {
   return priority === 'high' || priority === 'urgent';
 }
 
-export function computeSlaOnCreate(
-  priority: TicketPriority,
-  now: Date,
-  slaMinutes: number,
-): Date | null {
-  if (!isSlaPriority(priority)) {
-    return null;
-  }
+export function computeSlaOnCreate(_priority: TicketPriority, now: Date, slaMinutes: number): Date {
   return new Date(now.getTime() + slaMinutes * 60 * 1000);
 }
 
@@ -69,12 +62,8 @@ export function computeSlaOnUpdate(ctx: SlaUpdateContext): Date | null {
     return null;
   }
 
-  if (!isSlaPriority(ctx.nextPriority)) {
-    return null;
-  }
-
-  // Moving between high and urgent keeps the existing deadline without resetting it.
-  if (isSlaPriority(ctx.currentPriority)) {
+  // Keep the existing deadline while the ticket has not stopped yet.
+  if (ctx.currentSlaDueAt !== null) {
     return ctx.currentSlaDueAt;
   }
 

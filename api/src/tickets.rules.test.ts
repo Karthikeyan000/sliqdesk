@@ -42,14 +42,14 @@ describe('SLA rules', () => {
     expect(isSlaPriority('urgent')).toBe(true);
   });
 
-  it('sets SLA deadline on create only for high or urgent', () => {
-    expect(computeSlaOnCreate('low', now, 2)).toBeNull();
-    expect(computeSlaOnCreate('medium', now, 2)).toBeNull();
+  it('sets SLA deadline on create for every priority using its configured minutes', () => {
+    expect(computeSlaOnCreate('low', now, 60)).toEqual(new Date('2026-01-01T11:00:00.000Z'));
+    expect(computeSlaOnCreate('medium', now, 30)).toEqual(new Date('2026-01-01T10:30:00.000Z'));
     expect(computeSlaOnCreate('high', now, 2)).toEqual(new Date('2026-01-01T10:02:00.000Z'));
     expect(computeSlaOnCreate('urgent', now, 5)).toEqual(new Date('2026-01-01T10:05:00.000Z'));
   });
 
-  it('starts clock when raised to high/urgent and preserves it between high and urgent', () => {
+  it('starts clock if unset and preserves existing deadline across priority changes', () => {
     expect(
       computeSlaOnUpdate({
         currentStatus: 'open',
@@ -76,7 +76,7 @@ describe('SLA rules', () => {
     ).toEqual(existingDeadline);
   });
 
-  it('clears SLA deadline when priority drops or ticket is resolved/closed', () => {
+  it('preserves FRT deadline when priority changes and clears when resolved/closed', () => {
     expect(
       computeSlaOnUpdate({
         currentStatus: 'open',
@@ -85,9 +85,9 @@ describe('SLA rules', () => {
         nextStatus: 'open',
         nextPriority: 'medium',
         now,
-        slaMinutes: 2,
+        slaMinutes: 30,
       }),
-    ).toBeNull();
+    ).toEqual(existingDeadline);
 
     expect(
       computeSlaOnUpdate({
