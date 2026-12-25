@@ -13,6 +13,7 @@ interface RawUserRow {
 
 interface RawUserLoginRow extends RawUserRow {
   password_hash: string;
+  org_name: string;
 }
 
 function mapUser(row: RawUserRow): UserRow {
@@ -59,9 +60,10 @@ export async function findUserByEmailForLogin(
   db: Queryable,
 ): Promise<UserLoginRow | null> {
   const result = await db.query<RawUserLoginRow>(
-    `SELECT id, org_id, email, name, password_hash, role, deactivated_at, created_at
-     FROM users
-     WHERE lower(email) = lower($1)`,
+    `SELECT u.id, u.org_id, o.name AS org_name, u.email, u.name, u.password_hash, u.role, u.deactivated_at, u.created_at
+     FROM users u
+     INNER JOIN organizations o ON o.id = u.org_id
+     WHERE lower(u.email) = lower($1)`,
     [email.trim()],
   );
   const row = result.rows[0];
@@ -71,6 +73,7 @@ export async function findUserByEmailForLogin(
   return {
     ...mapUser(row),
     passwordHash: row.password_hash,
+    orgName: row.org_name,
   };
 }
 

@@ -5,6 +5,7 @@ export type TicketPriority = 'low' | 'medium' | 'high' | 'urgent';
 export interface AuthContext {
   userId: string;
   orgId: string;
+  orgName: string;
   role: Role;
   email: string;
   name: string;
@@ -28,6 +29,7 @@ export interface UserRow {
 
 export interface UserLoginRow extends UserRow {
   passwordHash: string;
+  orgName: string;
 }
 
 export interface SessionWithUserRow {
@@ -35,6 +37,7 @@ export interface SessionWithUserRow {
   expiresAt: Date;
   userId: string;
   orgId: string;
+  orgName: string;
   email: string;
   name: string;
   role: Role;
@@ -44,6 +47,7 @@ export interface SessionWithUserRow {
 export interface PublicUser {
   id: string;
   orgId: string;
+  orgName?: string;
   email: string;
   name: string;
   role: Role;

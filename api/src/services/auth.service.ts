@@ -75,7 +75,7 @@ export function createAuthService(pool: pg.Pool, sessionTtlHours: number): AuthS
         await client.query('COMMIT');
 
         return {
-          user: toPublicUser(user),
+          user: { ...toPublicUser(user), orgName: org.name },
           sessionToken,
           expiresAt,
         };
@@ -108,7 +108,7 @@ export function createAuthService(pool: pg.Pool, sessionTtlHours: number): AuthS
       await createSession(tokenHash, user.id, expiresAt, pool);
 
       return {
-        user: toPublicUser(user),
+        user: { ...toPublicUser(user), orgName: user.orgName },
         sessionToken,
         expiresAt,
       };
@@ -152,6 +152,7 @@ export function createAuthService(pool: pg.Pool, sessionTtlHours: number): AuthS
       return {
         userId: session.userId,
         orgId: session.orgId,
+        orgName: session.orgName,
         role: session.role,
         email: session.email,
         name: session.name,

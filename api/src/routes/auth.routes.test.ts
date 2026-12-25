@@ -39,6 +39,7 @@ function makeMockAuthService(overrides: Partial<AuthService> = {}): AuthService 
         return {
           userId: '11111111-1111-1111-1111-111111111111',
           orgId: '22222222-2222-2222-2222-222222222222',
+          orgName: 'Acme Support',
           role: 'agent' as const,
           email: 'alice@example.com',
           name: 'Alice',
@@ -150,6 +151,7 @@ describe('auth routes', () => {
     expect(res.body.user).toEqual({
       id: '11111111-1111-1111-1111-111111111111',
       orgId: '22222222-2222-2222-2222-222222222222',
+      orgName: 'Acme Support',
       role: 'agent',
       email: 'alice@example.com',
       name: 'Alice',

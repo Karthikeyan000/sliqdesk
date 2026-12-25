@@ -26,6 +26,7 @@ function makeAuthService(roleByToken: Record<string, Role>): AuthService {
       return {
         userId: 'aaaaaaa1-1111-1111-1111-111111111111',
         orgId: ORG_A,
+        orgName: 'Org A',
         role: roleByToken[token] as Role,
         email: 'user@org-a.example',
         name: 'Test User',

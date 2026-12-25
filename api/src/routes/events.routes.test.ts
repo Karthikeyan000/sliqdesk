@@ -22,6 +22,7 @@ function makeAuthService(): AuthService {
       return {
         userId: '11111111-1111-1111-1111-111111111111',
         orgId: '22222222-2222-2222-2222-222222222222',
+        orgName: 'Org A',
         role: 'agent' as const,
         email: 'agent@org-a.example',
         name: 'Agent',

@@ -101,8 +101,6 @@ export function App() {
     );
   }
 
-  const pageTitle = view.page === 'members' ? 'Members' : 'Tickets';
-
   return (
     <div className="app-shell">
       <aside
@@ -165,7 +163,7 @@ export function App() {
 
       <div className="app-main">
         <header className="topbar">
-          <div className="topbar-title">{pageTitle}</div>
+          <div className="topbar-title">{user.orgName ?? 'Organization'}</div>
           <ProfileMenu user={user} onLogout={() => void handleLogout()} />
         </header>
 

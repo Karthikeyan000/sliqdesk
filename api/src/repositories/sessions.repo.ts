@@ -6,6 +6,7 @@ interface RawSessionWithUserRow {
   expires_at: Date;
   user_id: string;
   org_id: string;
+  org_name: string;
   email: string;
   name: string;
   role: Role;
@@ -33,9 +34,10 @@ export async function findSessionWithUser(
 ): Promise<SessionWithUserRow | null> {
   const result = await db.query<RawSessionWithUserRow>(
     `SELECT s.token_hash, s.expires_at,
-            u.id AS user_id, u.org_id, u.email, u.name, u.role, u.deactivated_at
+            u.id AS user_id, u.org_id, o.name AS org_name, u.email, u.name, u.role, u.deactivated_at
      FROM sessions s
      INNER JOIN users u ON u.id = s.user_id
+     INNER JOIN organizations o ON o.id = u.org_id
      WHERE s.token_hash = $1 AND s.expires_at > now()`,
     [tokenHash],
   );
@@ -48,6 +50,7 @@ export async function findSessionWithUser(
     expiresAt: row.expires_at,
     userId: row.user_id,
     orgId: row.org_id,
+    orgName: row.org_name,
     email: row.email,
     name: row.name,
     role: row.role,

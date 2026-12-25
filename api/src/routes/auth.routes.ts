@@ -104,6 +104,7 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
       user: {
         id: auth.userId,
         orgId: auth.orgId,
+        orgName: auth.orgName,
         email: auth.email,
         name: auth.name,
         role: auth.role,

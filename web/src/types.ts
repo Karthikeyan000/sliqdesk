@@ -5,6 +5,7 @@ export type TicketPriority = 'low' | 'medium' | 'high' | 'urgent';
 export interface User {
   id: string;
   orgId: string;
+  orgName?: string;
   email: string;
   name: string;
   role: Role;
