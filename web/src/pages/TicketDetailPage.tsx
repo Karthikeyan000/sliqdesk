@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
 import { allowedNextStatuses, canAddComment, canUpdateTicket } from '../permissions';
-import type { CommentItem, Ticket, TicketPriority, TicketStatus, User } from '../types';
+import type {
+  CommentItem,
+  Ticket,
+  TicketHistoryItem,
+  TicketPriority,
+  TicketStatus,
+  User,
+} from '../types';
 
 interface TicketDetailPageProps {
   user: User;
@@ -10,9 +17,35 @@ interface TicketDetailPageProps {
   onBack: () => void;
 }
 
+function formatHistoryMessage(entry: TicketHistoryItem): string {
+  const details = entry.details;
+  switch (entry.action) {
+    case 'created': {
+      const priority = typeof details.priority === 'string' ? details.priority : 'medium';
+      return `Created this ticket with priority ${priority}`;
+    }
+    case 'status_changed':
+      return `Changed status from ${String(details.from ?? '')} to ${String(details.to ?? '')}`;
+    case 'priority_changed':
+      return `Changed priority from ${String(details.from ?? '')} to ${String(details.to ?? '')}`;
+    case 'assignee_changed': {
+      const toName = typeof details.toName === 'string' ? details.toName : null;
+      return toName ? `Assigned ticket to ${toName}` : 'Unassigned ticket';
+    }
+    case 'comment_added':
+      return 'Added a comment';
+    case 'sla_overdue':
+      return 'Ticket SLA breached — flagged as overdue';
+    default:
+      return entry.action;
+  }
+}
+
 export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: TicketDetailPageProps) {
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [comments, setComments] = useState<CommentItem[]>([]);
+  const [history, setHistory] = useState<TicketHistoryItem[]>([]);
+  const [activeTab, setActiveTab] = useState<'comments' | 'history'>('comments');
   const [commentBody, setCommentBody] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -21,12 +54,14 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
   const loadData = useCallback(async () => {
     setError(null);
     try {
-      const [ticketRes, commentsRes] = await Promise.all([
+      const [ticketRes, commentsRes, historyRes] = await Promise.all([
         api.getTicket(ticketId),
         api.listComments(ticketId),
+        api.listHistory(ticketId),
       ]);
       setTicket(ticketRes.ticket);
       setComments(commentsRes.comments);
+      setHistory(historyRes.history);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to load ticket');
     } finally {
@@ -49,6 +84,7 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
     try {
       const result = await api.updateTicket(ticket.id, patch);
       setTicket(result.ticket);
+      await loadData();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to update ticket');
     } finally {
@@ -189,48 +225,92 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
       </div>
 
       <div className="card">
-        <h3 style={{ marginTop: 0, color: 'var(--aubergine)' }}>Comments ({comments.length})</h3>
+        <div className="tab-bar" role="tablist" aria-label="Ticket activity">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'comments'}
+            className={`tab-btn ${activeTab === 'comments' ? 'active' : ''}`}
+            onClick={() => setActiveTab('comments')}
+          >
+            Comments ({comments.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'history'}
+            className={`tab-btn ${activeTab === 'history' ? 'active' : ''}`}
+            onClick={() => setActiveTab('history')}
+          >
+            History ({history.length})
+          </button>
+        </div>
 
-        {comments.length === 0 ? (
-          <p className="muted">No comments yet.</p>
-        ) : (
-          <div className="comment-list">
-            {comments.map((comment) => (
-              <div className="comment-item" key={comment.id}>
-                <div className="comment-meta">
-                  <strong>{comment.authorName}</strong>
-                  <span className="badge">{comment.authorRole}</span>
-                  <span>{new Date(comment.createdAt).toLocaleString()}</span>
+        {activeTab === 'comments' ? (
+          <>
+            {comments.length === 0 ? (
+              <p className="muted">No comments yet.</p>
+            ) : (
+              <div className="comment-list">
+                {comments.map((comment) => (
+                  <div className="comment-item" key={comment.id}>
+                    <div className="comment-meta">
+                      <strong>{comment.authorName}</strong>
+                      <span className="badge">{comment.authorRole}</span>
+                      <span>{new Date(comment.createdAt).toLocaleString()}</span>
+                    </div>
+                    <div style={{ whiteSpace: 'pre-wrap' }}>{comment.body}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {canComment ? (
+              <form className="form-grid" onSubmit={(e) => void handleComment(e)}>
+                <label>
+                  Add comment
+                  <textarea
+                    required
+                    value={commentBody}
+                    onChange={(e) => setCommentBody(e.target.value)}
+                    placeholder="Write a reply..."
+                  />
+                </label>
+                <div>
+                  <button className="btn" type="submit" disabled={saving}>
+                    {saving ? 'Posting...' : 'Post comment'}
+                  </button>
                 </div>
-                <div style={{ whiteSpace: 'pre-wrap' }}>{comment.body}</div>
+              </form>
+            ) : (
+              <p className="muted" style={{ marginBottom: 0 }}>
+                {ticket.status === 'closed'
+                  ? 'Comments are disabled on closed tickets.'
+                  : 'Viewers cannot post comments.'}
+              </p>
+            )}
+          </>
+        ) : history.length === 0 ? (
+          <p className="muted">No history entries yet.</p>
+        ) : (
+          <div className="history-list">
+            {history.map((entry) => (
+              <div
+                className={`history-item ${entry.action === 'sla_overdue' ? 'history-item-sla' : ''}`}
+                key={entry.id}
+              >
+                <span className="history-dot" aria-hidden="true" />
+                <div className="history-content">
+                  <div className="comment-meta">
+                    <strong>{entry.actorName ?? 'System'}</strong>
+                    {entry.actorRole && <span className="badge">{entry.actorRole}</span>}
+                    <span>{new Date(entry.createdAt).toLocaleString()}</span>
+                  </div>
+                  <div>{formatHistoryMessage(entry)}</div>
+                </div>
               </div>
             ))}
           </div>
-        )}
-
-        {canComment ? (
-          <form className="form-grid" onSubmit={(e) => void handleComment(e)}>
-            <label>
-              Add comment
-              <textarea
-                required
-                value={commentBody}
-                onChange={(e) => setCommentBody(e.target.value)}
-                placeholder="Write a reply..."
-              />
-            </label>
-            <div>
-              <button className="btn" type="submit" disabled={saving}>
-                {saving ? 'Posting...' : 'Post comment'}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <p className="muted" style={{ marginBottom: 0 }}>
-            {ticket.status === 'closed'
-              ? 'Comments are disabled on closed tickets.'
-              : 'Viewers cannot post comments.'}
-          </p>
         )}
       </div>
     </section>

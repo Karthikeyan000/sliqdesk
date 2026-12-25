@@ -3,6 +3,7 @@ import type {
   PaginationMeta,
   Role,
   Ticket,
+  TicketHistoryItem,
   TicketPriority,
   TicketStatus,
   User,
@@ -131,6 +132,9 @@ export const api = {
   },
   listComments(ticketId: string): Promise<{ comments: CommentItem[] }> {
     return request(`/api/tickets/${ticketId}/comments`);
+  },
+  listHistory(ticketId: string): Promise<{ history: TicketHistoryItem[] }> {
+    return request(`/api/tickets/${ticketId}/history`);
   },
   addComment(ticketId: string, body: string): Promise<{ comment: CommentItem }> {
     return request(`/api/tickets/${ticketId}/comments`, {

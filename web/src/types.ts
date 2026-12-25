@@ -39,6 +39,26 @@ export interface CommentItem {
   createdAt: string;
 }
 
+export type TicketHistoryAction =
+  | 'created'
+  | 'status_changed'
+  | 'priority_changed'
+  | 'assignee_changed'
+  | 'comment_added'
+  | 'sla_overdue';
+
+export interface TicketHistoryItem {
+  id: string;
+  orgId: string;
+  ticketId: string;
+  actorId: string | null;
+  actorName: string | null;
+  actorRole: Role | null;
+  action: TicketHistoryAction;
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
 export interface PaginationMeta {
   page: number;
   pageSize: number;
