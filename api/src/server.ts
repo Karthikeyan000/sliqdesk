@@ -1,16 +1,65 @@
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { checkDatabase, createPool } from './db/pool.js';
+import { createPgEventListener } from './events/pg.listener.js';
+import { SseHub } from './events/sse.hub.js';
 import { createLogger } from './logger.js';
+import { createPoolDashboardLoader } from './routes/dashboard.routes.js';
+import { createPoolSettingsHandlers } from './routes/settings.routes.js';
+import { createPoolUploadHandlers } from './routes/uploads.routes.js';
+import { createAuthService } from './services/auth.service.js';
+import { createCommentsService } from './services/comments.service.js';
+import { createMembersService } from './services/members.service.js';
+import { createTicketsService } from './services/tickets.service.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
   const logger = createLogger(config.LOG_LEVEL);
   const pool = createPool(config.DATABASE_URL);
+  const sseHub = new SseHub();
+  const eventListener = createPgEventListener(config.DATABASE_URL, sseHub, logger);
+  await eventListener.start();
+
+  const authService = createAuthService(pool, config.SESSION_TTL_HOURS);
+  const membersService = createMembersService(pool);
+  const ticketsService = createTicketsService(pool, config.SLA_MINUTES);
+  const commentsService = createCommentsService(pool);
+  const settingsHandlers = createPoolSettingsHandlers(pool, config.SLA_MINUTES);
+  const uploadHandlers = createPoolUploadHandlers(pool);
 
   const app = createApp({
     logger,
     checkHealth: () => checkDatabase(pool),
+    corsOrigin: config.CORS_ORIGIN,
+    auth: {
+      authService,
+      cookieSecure: config.COOKIE_SECURE,
+    },
+    members: {
+      authService,
+      membersService,
+    },
+    tickets: {
+      authService,
+      ticketsService,
+      commentsService,
+    },
+    events: {
+      authService,
+      sseHub,
+    },
+    dashboard: {
+      authService,
+      loadDashboard: createPoolDashboardLoader(pool),
+    },
+    settings: {
+      authService,
+      ...settingsHandlers,
+    },
+    uploads: {
+      authService,
+      ...uploadHandlers,
+    },
   });
 
   const server = app.listen(config.PORT, () => {
@@ -31,9 +80,15 @@ async function main(): Promise<void> {
     }, 10_000);
     forceTimer.unref();
 
+    sseHub.closeAll();
     server.close(async (closeErr) => {
       if (closeErr) {
         logger.error({ err: closeErr }, 'error closing http server');
+      }
+      try {
+        await eventListener.stop();
+      } catch (listenerErr) {
+        logger.error({ err: listenerErr }, 'error stopping pg event listener');
       }
       try {
         await pool.end();
