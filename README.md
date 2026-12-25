@@ -42,7 +42,7 @@ npm test
 npm run build
 ```
 
-Current test count: `63` passing tests (`api`: `57`, `web`: `6`).
+Current test count: `70` passing tests (`api`: `64`, `web`: `6`).
 
 ### Trigger an SLA alert
 Defaults are `SLA_MINUTES=2` and `SLA_POLL_SECONDS=10` (configurable via env and per-org under **Settings -> SLA Configuration**).
@@ -53,15 +53,19 @@ Defaults are `SLA_MINUTES=2` and `SLA_POLL_SECONDS=10` (configurable via env and
 
 ## Architecture
 
+> **Container-level architecture diagram (with numbered data flows):**
+> See [`docs/sliqdesk-system-architecture-diagram.drawio.pdf`](./docs/sliqdesk-system-architecture-diagram.drawio.pdf)
+
 ```mermaid
 flowchart LR
   Browser["Browser (React + Vite)"] --> Web["web (nginx :8080)"]
   Web -->|"/api/*"| API["api (Express :3000)"]
   Web -->|"/api/events (SSE, no buffering)"| API
+  API --> Redis[("redis (Redis 7 cache/RL)")]
   API --> DB[("db (PostgreSQL 18)")]
   API -. "LISTEN sliqdesk_events" .-> DB
   Worker["worker (SLA poller)"] --> DB
-  Migrate["migrate (SQL 001-011 + seed)"] --> DB
+  Migrate["migrate (SQL 001-012 + seed)"] --> DB
 ```
 
 - **Routes -> Services -> Repositories**: HTTP/validation lives in routes, business rules and transactions in services, and parameterized SQL in repositories.
