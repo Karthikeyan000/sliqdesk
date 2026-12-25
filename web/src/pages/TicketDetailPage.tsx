@@ -42,11 +42,16 @@ function formatHistoryMessage(entry: TicketHistoryItem): string {
   }
 }
 
+const COMMENTS_PAGE_SIZE = 5;
+const HISTORY_PAGE_SIZE = 5;
+
 export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: TicketDetailPageProps) {
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [comments, setComments] = useState<CommentItem[]>([]);
   const [history, setHistory] = useState<TicketHistoryItem[]>([]);
   const [activeTab, setActiveTab] = useState<'comments' | 'history'>('comments');
+  const [commentsPage, setCommentsPage] = useState(1);
+  const [historyPage, setHistoryPage] = useState(1);
   const [highlightedCommentId, setHighlightedCommentId] = useState<string | null>(null);
   const [commentBody, setCommentBody] = useState('');
   const [loading, setLoading] = useState(true);
@@ -75,25 +80,44 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
     return map;
   }, [comments]);
 
+  const commentsTotalPages = Math.max(1, Math.ceil(comments.length / COMMENTS_PAGE_SIZE));
+  const safeCommentsPage = Math.min(commentsPage, commentsTotalPages);
+  const visibleComments = comments.slice(
+    (safeCommentsPage - 1) * COMMENTS_PAGE_SIZE,
+    safeCommentsPage * COMMENTS_PAGE_SIZE,
+  );
+
+  const historyTotalPages = Math.max(1, Math.ceil(history.length / HISTORY_PAGE_SIZE));
+  const safeHistoryPage = Math.min(historyPage, historyTotalPages);
+  const visibleHistory = history.slice(
+    (safeHistoryPage - 1) * HISTORY_PAGE_SIZE,
+    safeHistoryPage * HISTORY_PAGE_SIZE,
+  );
+
   useEffect(() => {
     if (activeTab !== 'comments' || !pendingFocusRef.current) {
       return;
     }
     const targetId = pendingFocusRef.current;
-    pendingFocusRef.current = null;
     const el = document.getElementById(`comment-${targetId}`);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el.focus({ preventScroll: true });
+    if (!el) {
+      return;
     }
+    pendingFocusRef.current = null;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.focus({ preventScroll: true });
     setHighlightedCommentId(targetId);
     const timer = window.setTimeout(() => {
       setHighlightedCommentId((current) => (current === targetId ? null : current));
     }, 2400);
     return () => window.clearTimeout(timer);
-  }, [activeTab, comments]);
+  }, [activeTab, safeCommentsPage, comments]);
 
   const jumpToComment = (commentId: string) => {
+    const commentNum = commentNumberById.get(commentId);
+    if (commentNum !== undefined) {
+      setCommentsPage(Math.ceil(commentNum / COMMENTS_PAGE_SIZE));
+    }
     pendingFocusRef.current = commentId;
     setActiveTab('comments');
   };
@@ -389,24 +413,55 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
             {comments.length === 0 ? (
               <p className="muted">No comments yet.</p>
             ) : (
-              <div className="comment-list">
-                {comments.map((comment, index) => (
-                  <div
-                    id={`comment-${comment.id}`}
-                    tabIndex={-1}
-                    className={`comment-item ${highlightedCommentId === comment.id ? 'comment-highlighted' : ''}`}
-                    key={comment.id}
-                  >
-                    <div className="comment-meta">
-                      <span className="comment-number">#{index + 1}</span>
-                      <strong>{comment.authorName}</strong>
-                      <span className="badge">{comment.authorRole}</span>
-                      <span>{new Date(comment.createdAt).toLocaleString()}</span>
+              <>
+                <div className="comment-list">
+                  {visibleComments.map((comment) => {
+                    const commentNumber = commentNumberById.get(comment.id) ?? 0;
+                    return (
+                      <div
+                        id={`comment-${comment.id}`}
+                        tabIndex={-1}
+                        className={`comment-item ${highlightedCommentId === comment.id ? 'comment-highlighted' : ''}`}
+                        key={comment.id}
+                      >
+                        <div className="comment-meta">
+                          <span className="comment-number">#{commentNumber}</span>
+                          <strong>{comment.authorName}</strong>
+                          <span className="badge">{comment.authorRole}</span>
+                          <span>{new Date(comment.createdAt).toLocaleString()}</span>
+                        </div>
+                        <div style={{ whiteSpace: 'pre-wrap' }}>{comment.body}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {commentsTotalPages > 1 && (
+                  <div className="pagination">
+                    <span>
+                      Page {safeCommentsPage} of {commentsTotalPages} ({comments.length} total)
+                    </span>
+                    <div style={{ display: 'flex', gap: '0.5rem' }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={safeCommentsPage <= 1}
+                        onClick={() => setCommentsPage((p) => Math.max(1, p - 1))}
+                      >
+                        Previous
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={safeCommentsPage >= commentsTotalPages}
+                        onClick={() => setCommentsPage((p) => Math.min(commentsTotalPages, p + 1))}
+                      >
+                        Next
+                      </button>
                     </div>
-                    <div style={{ whiteSpace: 'pre-wrap' }}>{comment.body}</div>
                   </div>
-                ))}
-              </div>
+                )}
+              </>
             )}
 
             {canComment ? (
@@ -437,47 +492,77 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
         ) : history.length === 0 ? (
           <p className="muted">No history entries yet.</p>
         ) : (
-          <div className="history-list">
-            {history.map((entry) => {
-              const commentId =
-                entry.action === 'comment_added' && typeof entry.details.commentId === 'string'
-                  ? entry.details.commentId
-                  : null;
-              const commentNum = commentId ? commentNumberById.get(commentId) : undefined;
+          <>
+            <div className="history-list">
+              {visibleHistory.map((entry) => {
+                const commentId =
+                  entry.action === 'comment_added' && typeof entry.details.commentId === 'string'
+                    ? entry.details.commentId
+                    : null;
+                const commentNum = commentId ? commentNumberById.get(commentId) : undefined;
 
-              return (
-                <div
-                  className={`history-item ${entry.action === 'sla_overdue' ? 'history-item-sla' : ''}`}
-                  key={entry.id}
-                >
-                  <span className="history-dot" aria-hidden="true" />
-                  <div className="history-content">
-                    <div className="comment-meta">
-                      <strong>{entry.actorName ?? 'System'}</strong>
-                      {entry.actorRole && <span className="badge">{entry.actorRole}</span>}
-                      <span>{new Date(entry.createdAt).toLocaleString()}</span>
-                    </div>
-                    <div>
-                      {entry.action === 'comment_added' && commentId && commentNum !== undefined ? (
-                        <>
-                          Added comment{' '}
-                          <button
-                            type="button"
-                            className="comment-ref-link"
-                            onClick={() => jumpToComment(commentId)}
-                          >
-                            #{commentNum}
-                          </button>
-                        </>
-                      ) : (
-                        formatHistoryMessage(entry)
-                      )}
+                return (
+                  <div
+                    className={`history-item ${entry.action === 'sla_overdue' ? 'history-item-sla' : ''}`}
+                    key={entry.id}
+                  >
+                    <span className="history-dot" aria-hidden="true" />
+                    <div className="history-content">
+                      <div className="comment-meta">
+                        <strong>{entry.actorName ?? 'System'}</strong>
+                        {entry.actorRole && <span className="badge">{entry.actorRole}</span>}
+                        <span>{new Date(entry.createdAt).toLocaleString()}</span>
+                      </div>
+                      <div>
+                        {entry.action === 'comment_added' &&
+                        commentId &&
+                        commentNum !== undefined ? (
+                          <>
+                            Added comment{' '}
+                            <button
+                              type="button"
+                              className="comment-ref-link"
+                              onClick={() => jumpToComment(commentId)}
+                            >
+                              #{commentNum}
+                            </button>
+                          </>
+                        ) : (
+                          formatHistoryMessage(entry)
+                        )}
+                      </div>
                     </div>
                   </div>
+                );
+              })}
+            </div>
+
+            {historyTotalPages > 1 && (
+              <div className="pagination">
+                <span>
+                  Page {safeHistoryPage} of {historyTotalPages} ({history.length} total)
+                </span>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={safeHistoryPage <= 1}
+                    onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={safeHistoryPage >= historyTotalPages}
+                    onClick={() => setHistoryPage((p) => Math.min(historyTotalPages, p + 1))}
+                  >
+                    Next
+                  </button>
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            )}
+          </>
         )}
       </div>
 
