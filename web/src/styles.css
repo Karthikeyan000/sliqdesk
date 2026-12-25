@@ -741,12 +741,55 @@ tbody tr:last-child td {
   margin: 1rem 0;
 }
 
+.comment-number {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border: 1px solid #bfdbfe;
+  border-radius: 4px;
+  padding: 0.05rem 0.38rem;
+}
+
+.comment-ref-link {
+  background: var(--primary-soft);
+  border: 1px solid #bfdbfe;
+  border-radius: 4px;
+  color: var(--primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 0.05rem 0.42rem;
+  cursor: pointer;
+}
+
+.comment-ref-link:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
 .comment-item {
   background: var(--surface);
   border: 1px solid var(--border);
   border-left: 3px solid var(--primary);
   border-radius: 6px;
   padding: 0.8rem;
+  transition:
+    box-shadow 0.25s ease,
+    border-color 0.25s ease,
+    background 0.25s ease;
+}
+
+.comment-item:focus {
+  outline: none;
+}
+
+.comment-highlighted {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(10, 102, 194, 0.2);
 }
 
 .comment-meta {
