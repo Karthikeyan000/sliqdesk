@@ -1,5 +1,6 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type ClipboardEvent } from 'react';
 import { api, ApiError } from '../api';
+import { RichText } from './RichText';
 
 interface RichTextEditorProps {
   value: string;
@@ -20,6 +21,7 @@ export function RichTextEditor({
 }: RichTextEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [mode, setMode] = useState<'write' | 'preview'>('write');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
@@ -36,6 +38,27 @@ export function RichTextEditor({
         el.setSelectionRange(pos, pos);
       }
     });
+  };
+
+  const uploadAndInsert = async (file: File) => {
+    setUploadError(null);
+    setUploading(true);
+    try {
+      const uploaded = await api.uploadImage(file);
+      const rawName = file.name || 'pasted-image';
+      const alt = rawName.replace(/[[\]]/g, '').trim() || 'image';
+      const el = textareaRef.current;
+      const cursor = el ? el.selectionStart : value.length;
+      const before = value.slice(0, cursor);
+      const after = value.slice(cursor);
+      const prefix = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
+      const suffix = after.length > 0 && !after.startsWith('\n') ? '\n' : '\n';
+      insertAtCursor(`${prefix}![${alt}](${uploaded.url})${suffix}`);
+    } catch (err) {
+      setUploadError(err instanceof ApiError ? err.message : 'Failed to upload image');
+    } finally {
+      setUploading(false);
+    }
   };
 
   const wrapSelection = (before: string, after: string, fallback: string) => {
@@ -70,95 +93,130 @@ export function RichTextEditor({
     const file = evt.target.files?.[0];
     evt.target.value = '';
     if (!file) return;
-    setUploadError(null);
-    setUploading(true);
-    try {
-      const uploaded = await api.uploadImage(file);
-      const alt = file.name.replace(/[\[\]]/g, '').trim() || 'image';
-      const prefix = value.length > 0 && !value.endsWith('\n') ? '\n' : '';
-      insertAtCursor(`${prefix}![${alt}](${uploaded.url})\n`);
-    } catch (err) {
-      setUploadError(err instanceof ApiError ? err.message : 'Failed to upload image');
-    } finally {
-      setUploading(false);
-    }
+    setMode('write');
+    await uploadAndInsert(file);
+  };
+
+  const handlePaste = async (evt: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (disabled || uploading) return;
+    const items = Array.from(evt.clipboardData.items);
+    const imageItem = items.find((item) => item.type.startsWith('image/'));
+    if (!imageItem) return;
+
+    const file = imageItem.getAsFile();
+    if (!file) return;
+
+    evt.preventDefault();
+    await uploadAndInsert(file);
   };
 
   return (
     <div className="rich-editor">
       <div className="rich-toolbar" role="toolbar" aria-label="Formatting">
-        <button
-          type="button"
-          className="rich-tool-btn"
-          title="Bold"
-          disabled={disabled || uploading}
-          onClick={() => wrapSelection('**', '**', 'bold text')}
-        >
-          <strong>B</strong>
-        </button>
-        <button
-          type="button"
-          className="rich-tool-btn"
-          title="Italic"
-          disabled={disabled || uploading}
-          onClick={() => wrapSelection('*', '*', 'italic text')}
-        >
-          <em>I</em>
-        </button>
-        <button
-          type="button"
-          className="rich-tool-btn"
-          title="Inline code"
-          disabled={disabled || uploading}
-          onClick={() => wrapSelection('`', '`', 'code')}
-        >
-          {'</>'}
-        </button>
-        <button
-          type="button"
-          className="rich-tool-btn"
-          title="Bullet list"
-          disabled={disabled || uploading}
-          onClick={() => prefixLine('- ')}
-        >
-          • List
-        </button>
-        <button
-          type="button"
-          className="rich-tool-btn"
-          title="Link"
-          disabled={disabled || uploading}
-          onClick={() => wrapSelection('[', '](https://example.com)', 'link text')}
-        >
-          Link
-        </button>
-        <button
-          type="button"
-          className="rich-tool-btn"
-          title="Upload image (PNG, JPEG, WebP, GIF, max 2 MB)"
-          disabled={disabled || uploading}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          {uploading ? 'Uploading...' : 'Image'}
-        </button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
-          hidden
-          onChange={(e) => void handleFileChange(e)}
-        />
+        <div className="rich-toolbar-group">
+          <button
+            type="button"
+            className="rich-tool-btn"
+            title="Bold"
+            disabled={disabled || uploading || mode === 'preview'}
+            onClick={() => wrapSelection('**', '**', 'bold text')}
+          >
+            <strong>B</strong>
+          </button>
+          <button
+            type="button"
+            className="rich-tool-btn"
+            title="Italic"
+            disabled={disabled || uploading || mode === 'preview'}
+            onClick={() => wrapSelection('*', '*', 'italic text')}
+          >
+            <em>I</em>
+          </button>
+          <button
+            type="button"
+            className="rich-tool-btn"
+            title="Inline code"
+            disabled={disabled || uploading || mode === 'preview'}
+            onClick={() => wrapSelection('`', '`', 'code')}
+          >
+            {'</>'}
+          </button>
+          <button
+            type="button"
+            className="rich-tool-btn"
+            title="Bullet list"
+            disabled={disabled || uploading || mode === 'preview'}
+            onClick={() => prefixLine('- ')}
+          >
+            • List
+          </button>
+          <button
+            type="button"
+            className="rich-tool-btn"
+            title="Link"
+            disabled={disabled || uploading || mode === 'preview'}
+            onClick={() => wrapSelection('[', '](https://example.com)', 'link text')}
+          >
+            Link
+          </button>
+          <button
+            type="button"
+            className="rich-tool-btn"
+            title="Upload or paste image (PNG, JPEG, WebP, GIF, max 2 MB)"
+            disabled={disabled || uploading}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {uploading ? 'Uploading...' : 'Image'}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            hidden
+            onChange={(e) => void handleFileChange(e)}
+          />
+        </div>
+
+        <div className="rich-toolbar-group">
+          <button
+            type="button"
+            className={`rich-tool-btn ${mode === 'write' ? 'active' : ''}`}
+            onClick={() => setMode('write')}
+          >
+            Write
+          </button>
+          <button
+            type="button"
+            className={`rich-tool-btn ${mode === 'preview' ? 'active' : ''}`}
+            onClick={() => setMode('preview')}
+          >
+            Preview
+          </button>
+        </div>
       </div>
+
       {uploadError && <div className="rich-upload-error">{uploadError}</div>}
-      <textarea
-        ref={textareaRef}
-        required={required}
-        disabled={disabled || uploading}
-        value={value}
-        placeholder={placeholder}
-        style={{ minHeight }}
-        onChange={(e) => onChange(e.target.value)}
-      />
+
+      {mode === 'write' ? (
+        <textarea
+          ref={textareaRef}
+          required={required}
+          disabled={disabled || uploading}
+          value={value}
+          placeholder={placeholder ?? 'Write text or paste an image...'}
+          style={{ minHeight }}
+          onChange={(e) => onChange(e.target.value)}
+          onPaste={(e) => void handlePaste(e)}
+        />
+      ) : (
+        <div className="rich-preview" style={{ minHeight }}>
+          {value.trim() ? (
+            <RichText text={value} />
+          ) : (
+            <span className="muted">Nothing to preview yet.</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

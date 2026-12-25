@@ -1175,10 +1175,18 @@ tbody tr:last-child td {
 .rich-toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.35rem;
   padding: 0.35rem 0.45rem;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+}
+
+.rich-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
 }
 
 .rich-tool-btn {
@@ -1189,6 +1197,18 @@ tbody tr:last-child td {
   font-size: 0.78rem;
   color: var(--navy);
   cursor: pointer;
+}
+
+.rich-tool-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.rich-preview {
+  padding: 0.55rem 0.7rem;
+  background: #ffffff;
+  font-size: 0.9rem;
 }
 
 .rich-tool-btn:hover:not(:disabled) {
