@@ -23,6 +23,7 @@ interface SeedTicket {
   assigneeEmail: string | null;
   comments: Array<{ authorEmail: string; body: string }>;
   slaDueInSeconds?: number;
+  resolutionDueInMinutes?: number;
 }
 
 interface SeedOrg {
@@ -65,7 +66,8 @@ const SEED_ORGS: SeedOrg[] = [
         createdByEmail: 'admin@acme.test',
         assigneeEmail: 'agent@acme.test',
         comments: [],
-        slaDueInSeconds: 60,
+        slaDueInSeconds: 120,
+        resolutionDueInMinutes: 30,
       },
       {
         title: 'Password reset link expires too early',
@@ -80,6 +82,7 @@ const SEED_ORGS: SeedOrg[] = [
             body: 'Checking token TTL configuration in the auth service.',
           },
         ],
+        resolutionDueInMinutes: 60,
       },
       {
         title: 'Export CSV button misaligned on mobile',
@@ -89,6 +92,8 @@ const SEED_ORGS: SeedOrg[] = [
         createdByEmail: 'admin@acme.test',
         assigneeEmail: null,
         comments: [],
+        slaDueInSeconds: 3600,
+        resolutionDueInMinutes: 480,
       },
       {
         title: 'Audit log download for Q3',
@@ -137,7 +142,8 @@ const SEED_ORGS: SeedOrg[] = [
         createdByEmail: 'admin@globex.test',
         assigneeEmail: null,
         comments: [],
-        slaDueInSeconds: 60,
+        slaDueInSeconds: 300,
+        resolutionDueInMinutes: 60,
       },
       {
         title: 'Invoice PDF logo cropped',
@@ -152,6 +158,7 @@ const SEED_ORGS: SeedOrg[] = [
             body: 'Reproduced locally; adjusting SVG viewBox.',
           },
         ],
+        resolutionDueInMinutes: 240,
       },
       {
         title: 'Decommission legacy API key',
@@ -239,14 +246,20 @@ async function seedOrg(client: pg.PoolClient, orgSeed: SeedOrg): Promise<boolean
       throw new Error(`Missing seed creator ${ticket.createdByEmail}`);
     }
 
+    const nowMs = Date.now();
     const slaDueAt =
-      ticket.slaDueInSeconds !== undefined
-        ? new Date(Date.now() + ticket.slaDueInSeconds * 1000)
+      ticket.slaDueInSeconds !== undefined ? new Date(nowMs + ticket.slaDueInSeconds * 1000) : null;
+    const resolutionDueAt =
+      ticket.resolutionDueInMinutes !== undefined
+        ? new Date(nowMs + ticket.resolutionDueInMinutes * 60 * 1000)
         : null;
 
     const insertedTicket = await client.query<{ id: string }>(
-      `INSERT INTO tickets (org_id, title, description, status, priority, assignee_id, created_by, sla_due_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO tickets (
+         org_id, title, description, status, priority, assignee_id, created_by,
+         sla_due_at, resolution_due_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING id`,
       [
         orgId,
@@ -257,6 +270,7 @@ async function seedOrg(client: pg.PoolClient, orgSeed: SeedOrg): Promise<boolean
         assigneeId,
         createdBy,
         slaDueAt,
+        resolutionDueAt,
       ],
     );
     const ticketId = insertedTicket.rows[0]?.id;
@@ -264,16 +278,36 @@ async function seedOrg(client: pg.PoolClient, orgSeed: SeedOrg): Promise<boolean
       throw new Error(`Failed to seed ticket ${ticket.title}`);
     }
 
+    await client.query(
+      `INSERT INTO ticket_history (org_id, ticket_id, actor_id, action, details)
+       VALUES ($1, $2, $3, 'created', $4::jsonb)`,
+      [
+        orgId,
+        ticketId,
+        createdBy,
+        JSON.stringify({ priority: ticket.priority, status: ticket.status }),
+      ],
+    );
+
     for (const comment of ticket.comments) {
       const authorId = userIds.get(comment.authorEmail);
       if (!authorId) {
         throw new Error(`Missing seed comment author ${comment.authorEmail}`);
       }
-      await client.query(
+      const insertedComment = await client.query<{ id: string }>(
         `INSERT INTO comments (org_id, ticket_id, author_id, body)
-         VALUES ($1, $2, $3, $4)`,
+         VALUES ($1, $2, $3, $4)
+         RETURNING id`,
         [orgId, ticketId, authorId, comment.body],
       );
+      const commentId = insertedComment.rows[0]?.id;
+      if (commentId) {
+        await client.query(
+          `INSERT INTO ticket_history (org_id, ticket_id, actor_id, action, details)
+           VALUES ($1, $2, $3, 'comment_added', $4::jsonb)`,
+          [orgId, ticketId, authorId, JSON.stringify({ commentId })],
+        );
+      }
     }
   }
 
