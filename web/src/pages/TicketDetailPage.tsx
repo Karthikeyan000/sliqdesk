@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
+import { ConfirmModal } from '../components/ConfirmModal';
 import { allowedNextStatuses, canAddComment, canUpdateTicket } from '../permissions';
 import type {
   CommentItem,
@@ -51,6 +52,18 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<
+    | {
+        kind: 'update';
+        patch: { status?: TicketStatus; priority?: TicketPriority; assigneeId?: string | null };
+        title: string;
+        message: string;
+        variant: 'primary' | 'danger';
+        confirmLabel: string;
+      }
+    | { kind: 'comment'; body: string }
+    | null
+  >(null);
   const pendingFocusRef = useRef<string | null>(null);
 
   const commentNumberById = useMemo(() => {
@@ -106,36 +119,81 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
     void loadData();
   }, [loadData, refreshTick]);
 
-  const handleUpdate = async (patch: {
+  const requestUpdate = (patch: {
     status?: TicketStatus;
     priority?: TicketPriority;
     assigneeId?: string | null;
   }) => {
     if (!ticket) return;
-    setError(null);
-    setSaving(true);
-    try {
-      const result = await api.updateTicket(ticket.id, patch);
-      setTicket(result.ticket);
-      await loadData();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to update ticket');
-    } finally {
-      setSaving(false);
+    if (patch.status !== undefined && patch.status !== ticket.status) {
+      const closing = patch.status === 'closed';
+      setPendingAction({
+        kind: 'update',
+        patch,
+        title: closing ? 'Close ticket?' : 'Change ticket status?',
+        message: closing
+          ? 'Closing this ticket is permanent. Closed tickets cannot be edited or commented on.'
+          : `Change status from ${ticket.status} to ${patch.status}?`,
+        variant: closing ? 'danger' : 'primary',
+        confirmLabel: closing ? 'Close ticket' : 'Update status',
+      });
+      return;
+    }
+    if (patch.priority !== undefined && patch.priority !== ticket.priority) {
+      setPendingAction({
+        kind: 'update',
+        patch,
+        title: 'Change ticket priority?',
+        message: `Change priority from ${ticket.priority} to ${patch.priority}?`,
+        variant: 'primary',
+        confirmLabel: 'Update priority',
+      });
+      return;
+    }
+    if (patch.assigneeId !== undefined && patch.assigneeId !== ticket.assigneeId) {
+      setPendingAction({
+        kind: 'update',
+        patch,
+        title: patch.assigneeId ? 'Assign ticket to yourself?' : 'Unassign ticket?',
+        message: patch.assigneeId
+          ? 'Assign this ticket to you?'
+          : 'Remove the current assignee from this ticket?',
+        variant: 'primary',
+        confirmLabel: patch.assigneeId ? 'Assign to me' : 'Unassign',
+      });
     }
   };
 
-  const handleComment = async (evt: FormEvent) => {
+  const handleComment = (evt: FormEvent) => {
     evt.preventDefault();
     if (!ticket || !commentBody.trim()) return;
     setError(null);
+    setPendingAction({ kind: 'comment', body: commentBody.trim() });
+  };
+
+  const confirmPendingAction = async () => {
+    if (!ticket || !pendingAction) return;
+    setError(null);
     setSaving(true);
     try {
-      await api.addComment(ticket.id, commentBody.trim());
-      setCommentBody('');
+      if (pendingAction.kind === 'update') {
+        const result = await api.updateTicket(ticket.id, pendingAction.patch);
+        setTicket(result.ticket);
+      } else {
+        await api.addComment(ticket.id, pendingAction.body);
+        setCommentBody('');
+      }
+      setPendingAction(null);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to post comment');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : pendingAction.kind === 'update'
+            ? 'Failed to update ticket'
+            : 'Failed to post comment',
+      );
+      setPendingAction(null);
     } finally {
       setSaving(false);
     }
@@ -193,7 +251,7 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
             <select
               disabled={!editable || saving}
               value={ticket.status}
-              onChange={(e) => void handleUpdate({ status: e.target.value as TicketStatus })}
+              onChange={(e) => requestUpdate({ status: e.target.value as TicketStatus })}
             >
               {statusOptions.map((st) => (
                 <option key={st} value={st}>
@@ -208,7 +266,7 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
             <select
               disabled={!editable || saving}
               value={ticket.priority}
-              onChange={(e) => void handleUpdate({ priority: e.target.value as TicketPriority })}
+              onChange={(e) => requestUpdate({ priority: e.target.value as TicketPriority })}
             >
               <option value="low">low</option>
               <option value="medium">medium</option>
@@ -231,7 +289,7 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
                   type="button"
                   className="btn btn-secondary"
                   disabled={saving}
-                  onClick={() => void handleUpdate({ assigneeId: user.id })}
+                  onClick={() => requestUpdate({ assigneeId: user.id })}
                 >
                   Assign to me
                 </button>
@@ -241,7 +299,7 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
                   type="button"
                   className="btn btn-secondary"
                   disabled={saving}
-                  onClick={() => void handleUpdate({ assigneeId: null })}
+                  onClick={() => requestUpdate({ assigneeId: null })}
                 >
                   Unassign
                 </button>
@@ -305,7 +363,7 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
             )}
 
             {canComment ? (
-              <form className="form-grid" onSubmit={(e) => void handleComment(e)}>
+              <form className="form-grid" onSubmit={handleComment}>
                 <label>
                   Add comment
                   <textarea
@@ -375,6 +433,23 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
           </div>
         )}
       </div>
+
+      <ConfirmModal
+        open={pendingAction !== null}
+        title={pendingAction?.kind === 'update' ? pendingAction.title : 'Post comment?'}
+        message={
+          pendingAction?.kind === 'update'
+            ? pendingAction.message
+            : 'Post this comment on the ticket? This will also clear any active SLA deadline or overdue alert.'
+        }
+        confirmLabel={
+          pendingAction?.kind === 'update' ? pendingAction.confirmLabel : 'Post comment'
+        }
+        variant={pendingAction?.kind === 'update' ? pendingAction.variant : 'primary'}
+        busy={saving}
+        onCancel={() => setPendingAction(null)}
+        onConfirm={() => void confirmPendingAction()}
+      />
     </section>
   );
 }

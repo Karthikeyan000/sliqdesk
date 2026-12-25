@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
+import { ConfirmModal } from '../components/ConfirmModal';
 import type { Role } from '../types';
 
 interface NewMemberPageProps {
@@ -12,18 +13,26 @@ export function NewMemberPage({ onCancel, onCreated }: NewMemberPageProps) {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('agent');
   const [password, setPassword] = useState('');
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (evt: FormEvent) => {
+  const handleSubmit = (evt: FormEvent) => {
     evt.preventDefault();
+    setError(null);
+    setConfirmOpen(true);
+  };
+
+  const confirmCreate = async () => {
     setError(null);
     setSubmitting(true);
     try {
       const result = await api.addMember({ name, email, role, password });
+      setConfirmOpen(false);
       onCreated(result.member.id);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to add member');
+      setConfirmOpen(false);
     } finally {
       setSubmitting(false);
     }
@@ -41,7 +50,7 @@ export function NewMemberPage({ onCancel, onCreated }: NewMemberPageProps) {
       {error && <div className="alert alert-error">{error}</div>}
 
       <div className="card">
-        <form className="form-grid" onSubmit={(e) => void handleSubmit(e)}>
+        <form className="form-grid" onSubmit={handleSubmit}>
           <label>
             Name
             <input
@@ -82,7 +91,7 @@ export function NewMemberPage({ onCancel, onCreated }: NewMemberPageProps) {
           </label>
           <div className="form-row">
             <button className="btn" type="submit" disabled={submitting}>
-              {submitting ? 'Adding...' : 'Add member'}
+              Add member
             </button>
             <button type="button" className="btn btn-secondary" onClick={onCancel}>
               Cancel
@@ -90,6 +99,16 @@ export function NewMemberPage({ onCancel, onCreated }: NewMemberPageProps) {
           </div>
         </form>
       </div>
+
+      <ConfirmModal
+        open={confirmOpen}
+        title="Add new member?"
+        message={`Add ${name.trim()} (${email.trim()}) as ${role}?`}
+        confirmLabel="Add member"
+        busy={submitting}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => void confirmCreate()}
+      />
     </section>
   );
 }

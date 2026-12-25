@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
+import { ConfirmModal } from '../components/ConfirmModal';
 import type { Role, User } from '../types';
 
 interface MembersPageProps {
@@ -8,11 +9,16 @@ interface MembersPageProps {
   onSelectMember: (memberId: string) => void;
 }
 
+type PendingAction =
+  { kind: 'remove'; member: User } | { kind: 'role'; member: User; nextRole: Role } | null;
+
 export function MembersPage({ refreshTick, onNewMember, onSelectMember }: MembersPageProps) {
   const [members, setMembers] = useState<User[]>([]);
   const [searchInput, setSearchInput] = useState('');
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingAction>(null);
 
   const normalizedSearch = searchInput.trim().toLowerCase();
   const visibleMembers = normalizedSearch
@@ -40,23 +46,29 @@ export function MembersPage({ refreshTick, onNewMember, onSelectMember }: Member
     void loadMembers();
   }, [loadMembers, refreshTick]);
 
-  const handleRoleChange = async (memberId: string, nextRole: Role) => {
+  const confirmPending = async () => {
+    if (!pending) return;
     setError(null);
+    setSaving(true);
     try {
-      await api.updateMemberRole(memberId, nextRole);
+      if (pending.kind === 'remove') {
+        await api.removeMember(pending.member.id);
+      } else {
+        await api.updateMemberRole(pending.member.id, pending.nextRole);
+      }
+      setPending(null);
       await loadMembers();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to update role');
-    }
-  };
-
-  const handleRemove = async (memberId: string) => {
-    setError(null);
-    try {
-      await api.removeMember(memberId);
-      await loadMembers();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to remove member');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : pending.kind === 'remove'
+            ? 'Failed to remove member'
+            : 'Failed to update role',
+      );
+      setPending(null);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -114,7 +126,13 @@ export function MembersPage({ refreshTick, onNewMember, onSelectMember }: Member
                   <td>
                     <select
                       value={member.role}
-                      onChange={(e) => void handleRoleChange(member.id, e.target.value as Role)}
+                      disabled={saving}
+                      onChange={(e) => {
+                        const nextRole = e.target.value as Role;
+                        if (nextRole !== member.role) {
+                          setPending({ kind: 'role', member, nextRole });
+                        }
+                      }}
                     >
                       <option value="admin">admin</option>
                       <option value="agent">agent</option>
@@ -125,7 +143,8 @@ export function MembersPage({ refreshTick, onNewMember, onSelectMember }: Member
                     <button
                       type="button"
                       className="btn btn-danger"
-                      onClick={() => void handleRemove(member.id)}
+                      disabled={saving}
+                      onClick={() => setPending({ kind: 'remove', member })}
                     >
                       Remove
                     </button>
@@ -136,6 +155,23 @@ export function MembersPage({ refreshTick, onNewMember, onSelectMember }: Member
           </table>
         )}
       </div>
+
+      <ConfirmModal
+        open={pending !== null}
+        title={pending?.kind === 'remove' ? 'Remove member?' : 'Change member role?'}
+        message={
+          pending?.kind === 'remove'
+            ? `Remove ${pending.member.name} (${pending.member.email})? They will be signed out immediately and their non-closed tickets will be unassigned. Their past comments will remain.`
+            : pending
+              ? `Change ${pending.member.name}'s role from ${pending.member.role} to ${pending.nextRole}? This takes effect immediately.`
+              : ''
+        }
+        confirmLabel={pending?.kind === 'remove' ? 'Remove member' : 'Update role'}
+        variant={pending?.kind === 'remove' ? 'danger' : 'primary'}
+        busy={saving}
+        onCancel={() => setPending(null)}
+        onConfirm={() => void confirmPending()}
+      />
     </section>
   );
 }

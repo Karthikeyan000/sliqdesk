@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
+import { ConfirmModal } from '../components/ConfirmModal';
 import { canCreateTicket } from '../permissions';
 import type { TicketPriority, User } from '../types';
 
@@ -13,6 +14,7 @@ export function NewTicketPage({ user, onCancel, onCreated }: NewTicketPageProps)
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<TicketPriority>('medium');
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,15 +32,22 @@ export function NewTicketPage({ user, onCancel, onCreated }: NewTicketPageProps)
     );
   }
 
-  const handleSubmit = async (evt: FormEvent) => {
+  const handleSubmit = (evt: FormEvent) => {
     evt.preventDefault();
+    setError(null);
+    setConfirmOpen(true);
+  };
+
+  const confirmCreate = async () => {
     setError(null);
     setSubmitting(true);
     try {
       const result = await api.createTicket({ title, description, priority });
+      setConfirmOpen(false);
       onCreated(result.ticket.id);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to create ticket');
+      setConfirmOpen(false);
     } finally {
       setSubmitting(false);
     }
@@ -56,7 +65,7 @@ export function NewTicketPage({ user, onCancel, onCreated }: NewTicketPageProps)
       {error && <div className="alert alert-error">{error}</div>}
 
       <div className="card">
-        <form className="form-grid" onSubmit={(e) => void handleSubmit(e)}>
+        <form className="form-grid" onSubmit={handleSubmit}>
           <label>
             Title
             <input
@@ -89,7 +98,7 @@ export function NewTicketPage({ user, onCancel, onCreated }: NewTicketPageProps)
               </select>
             </label>
             <button className="btn" type="submit" disabled={submitting}>
-              {submitting ? 'Creating...' : 'Create ticket'}
+              Create ticket
             </button>
             <button type="button" className="btn btn-secondary" onClick={onCancel}>
               Cancel
@@ -97,6 +106,16 @@ export function NewTicketPage({ user, onCancel, onCreated }: NewTicketPageProps)
           </div>
         </form>
       </div>
+
+      <ConfirmModal
+        open={confirmOpen}
+        title="Create ticket?"
+        message={`Create ticket "${title.trim()}" with priority ${priority}?`}
+        confirmLabel="Create ticket"
+        busy={submitting}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => void confirmCreate()}
+      />
     </section>
   );
 }
