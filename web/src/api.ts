@@ -136,7 +136,13 @@ export const api = {
   },
   updateTicket(
     id: string,
-    input: { status?: TicketStatus; priority?: TicketPriority; assigneeId?: string | null },
+    input: {
+      title?: string;
+      description?: string;
+      status?: TicketStatus;
+      priority?: TicketPriority;
+      assigneeId?: string | null;
+    },
   ): Promise<{ ticket: Ticket }> {
     return request(`/api/tickets/${id}`, { method: 'PATCH', body: JSON.stringify(input) });
   },

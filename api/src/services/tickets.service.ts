@@ -32,6 +32,8 @@ export interface CreateTicketInput {
 }
 
 export interface UpdateTicketInput {
+  title?: string;
+  description?: string;
   status?: TicketStatus;
   priority?: TicketPriority;
   assigneeId?: string | null;
@@ -213,10 +215,16 @@ export function createTicketsService(pool: pg.Pool, slaMinutes: number): Tickets
           frtStopStatus: clockStop.frtStopStatus,
         });
 
+        const nextTitle = input.title !== undefined ? input.title.trim() : existing.title;
+        const nextDescription =
+          input.description !== undefined ? input.description.trim() : existing.description;
+
         const updated = await updateOpenTicket(
           actor.orgId,
           ticketId,
           {
+            title: nextTitle,
+            description: nextDescription,
             status: nextStatus,
             priority: nextPriority,
             assigneeId: nextAssigneeId,
@@ -226,6 +234,22 @@ export function createTicketsService(pool: pg.Pool, slaMinutes: number): Tickets
         );
         if (!updated) {
           throw new AppError(409, 'TICKET_CLOSED', 'Closed tickets cannot be modified');
+        }
+
+        if (existing.title !== updated.title || existing.description !== updated.description) {
+          await recordTicketHistory(
+            actor.orgId,
+            {
+              ticketId: updated.id,
+              actorId: actor.userId,
+              action: 'ticket_edited',
+              details: {
+                titleChanged: existing.title !== updated.title,
+                descriptionChanged: existing.description !== updated.description,
+              },
+            },
+            client,
+          );
         }
 
         if (existing.status !== updated.status) {

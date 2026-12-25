@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { RichTextEditor } from '../components/RichTextEditor';
 import { canCreateTicket } from '../permissions';
 import type { TicketPriority, User } from '../types';
 
@@ -77,11 +78,12 @@ export function NewTicketPage({ user, onCancel, onCreated }: NewTicketPageProps)
           </label>
           <label>
             Description
-            <textarea
+            <RichTextEditor
               required
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={setDescription}
               placeholder="Describe what happened and how to reproduce it"
+              minHeight={130}
             />
           </label>
           <div className="form-row">

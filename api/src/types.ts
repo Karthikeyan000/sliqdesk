@@ -83,6 +83,7 @@ export interface CommentRow {
 
 export type TicketHistoryAction =
   | 'created'
+  | 'ticket_edited'
   | 'status_changed'
   | 'priority_changed'
   | 'assignee_changed'

@@ -162,6 +162,8 @@ export async function findTicketById(
 export interface LockedTicketRow {
   id: string;
   orgId: string;
+  title: string;
+  description: string;
   status: TicketStatus;
   priority: TicketPriority;
   assigneeId: string | null;
@@ -177,13 +179,15 @@ export async function lockTicketById(
   const result = await db.query<{
     id: string;
     org_id: string;
+    title: string;
+    description: string;
     status: TicketStatus;
     priority: TicketPriority;
     assignee_id: string | null;
     sla_due_at: Date | null;
     overdue_at: Date | null;
   }>(
-    `SELECT id, org_id, status, priority, assignee_id, sla_due_at, overdue_at
+    `SELECT id, org_id, title, description, status, priority, assignee_id, sla_due_at, overdue_at
      FROM tickets
      WHERE org_id = $1 AND id = $2
      FOR UPDATE`,
@@ -196,6 +200,8 @@ export async function lockTicketById(
   return {
     id: row.id,
     orgId: row.org_id,
+    title: row.title,
+    description: row.description,
     status: row.status,
     priority: row.priority,
     assigneeId: row.assignee_id,
@@ -244,6 +250,8 @@ export async function createTicket(
 }
 
 export interface UpdateTicketRecordInput {
+  title: string;
+  description: string;
   status: TicketStatus;
   priority: TicketPriority;
   assigneeId: string | null;
@@ -260,14 +268,25 @@ export async function updateOpenTicket(
 ): Promise<TicketRow | null> {
   const updated = await db.query<{ id: string }>(
     `UPDATE tickets
-     SET status = $3,
-         priority = $4,
-         assignee_id = $5,
-         sla_due_at = $6,
+     SET title = $3,
+         description = $4,
+         status = $5,
+         priority = $6,
+         assignee_id = $7,
+         sla_due_at = $8,
          updated_at = now()
      WHERE org_id = $1 AND id = $2 AND status <> 'closed'
      RETURNING id`,
-    [orgId, ticketId, input.status, input.priority, input.assigneeId, input.slaDueAt],
+    [
+      orgId,
+      ticketId,
+      input.title.trim(),
+      input.description.trim(),
+      input.status,
+      input.priority,
+      input.assigneeId,
+      input.slaDueAt,
+    ],
   );
   if ((updated.rowCount ?? 0) === 0) {
     return null;

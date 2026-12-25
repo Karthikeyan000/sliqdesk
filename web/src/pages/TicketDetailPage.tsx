@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { RichText } from '../components/RichText';
+import { RichTextEditor } from '../components/RichTextEditor';
 import { allowedNextStatuses, canAddComment, canUpdateTicket } from '../permissions';
 import type {
   CommentItem,
@@ -25,6 +27,8 @@ function formatHistoryMessage(entry: TicketHistoryItem): string {
       const priority = typeof details.priority === 'string' ? details.priority : 'medium';
       return `Created this ticket with priority ${priority}`;
     }
+    case 'ticket_edited':
+      return 'Edited ticket title or description';
     case 'status_changed':
       return `Changed status from ${String(details.from ?? '')} to ${String(details.to ?? '')}`;
     case 'priority_changed':
@@ -53,6 +57,9 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
   const [commentsPage, setCommentsPage] = useState(1);
   const [historyPage, setHistoryPage] = useState(1);
   const [highlightedCommentId, setHighlightedCommentId] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editDescription, setEditDescription] = useState('');
   const [commentBody, setCommentBody] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -61,7 +68,13 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
   const [pendingAction, setPendingAction] = useState<
     | {
         kind: 'update';
-        patch: { status?: TicketStatus; priority?: TicketPriority; assigneeId?: string | null };
+        patch: {
+          title?: string;
+          description?: string;
+          status?: TicketStatus;
+          priority?: TicketPriority;
+          assigneeId?: string | null;
+        };
         title: string;
         message: string;
         variant: 'primary' | 'danger';
@@ -212,6 +225,12 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
       if (pendingAction.kind === 'update') {
         const result = await api.updateTicket(ticket.id, pendingAction.patch);
         setTicket(result.ticket);
+        if (
+          pendingAction.patch.title !== undefined ||
+          pendingAction.patch.description !== undefined
+        ) {
+          setEditing(false);
+        }
       } else {
         await api.addComment(ticket.id, pendingAction.body);
         setCommentBody('');
@@ -255,9 +274,24 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
     <section>
       <div className="section-header">
         <h2>{ticket.title}</h2>
-        <button type="button" className="btn btn-secondary" onClick={onBack}>
-          Back to tickets
-        </button>
+        <div style={{ display: 'flex', gap: '0.5rem' }}>
+          {editable && !editing && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                setEditTitle(ticket.title);
+                setEditDescription(ticket.description);
+                setEditing(true);
+              }}
+            >
+              Edit ticket
+            </button>
+          )}
+          <button type="button" className="btn btn-secondary" onClick={onBack}>
+            Back to tickets
+          </button>
+        </div>
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
@@ -272,7 +306,60 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
       )}
 
       <div className="card">
-        <p style={{ marginTop: 0, whiteSpace: 'pre-wrap' }}>{ticket.description}</p>
+        {editing ? (
+          <form
+            className="form-grid"
+            style={{ marginBottom: '1rem' }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              setPendingAction({
+                kind: 'update',
+                patch: { title: editTitle.trim(), description: editDescription.trim() },
+                title: 'Save ticket changes?',
+                message: 'Update the title and description for this ticket?',
+                variant: 'primary',
+                confirmLabel: 'Save changes',
+              });
+            }}
+          >
+            <label>
+              Title
+              <input required value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
+            </label>
+            <label>
+              Description
+              <RichTextEditor
+                required
+                value={editDescription}
+                onChange={setEditDescription}
+                minHeight={130}
+              />
+            </label>
+            <div className="form-row">
+              <button
+                type="submit"
+                className="btn"
+                disabled={
+                  saving ||
+                  (editTitle.trim() === ticket.title &&
+                    editDescription.trim() === ticket.description)
+                }
+              >
+                Save changes
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={saving}
+                onClick={() => setEditing(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : (
+          <RichText text={ticket.description} />
+        )}
         <p className="muted">
           Created by {ticket.createdByName} on {new Date(ticket.createdAt).toLocaleString()}
         </p>
@@ -430,7 +517,7 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
                           <span className="badge">{comment.authorRole}</span>
                           <span>{new Date(comment.createdAt).toLocaleString()}</span>
                         </div>
-                        <div style={{ whiteSpace: 'pre-wrap' }}>{comment.body}</div>
+                        <RichText text={comment.body} />
                       </div>
                     );
                   })}
@@ -468,11 +555,12 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
               <form className="form-grid" onSubmit={handleComment}>
                 <label>
                   Add comment
-                  <textarea
+                  <RichTextEditor
                     required
                     value={commentBody}
-                    onChange={(e) => setCommentBody(e.target.value)}
+                    onChange={setCommentBody}
                     placeholder="Write a reply..."
+                    minHeight={100}
                   />
                 </label>
                 <div>

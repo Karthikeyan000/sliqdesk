@@ -32,13 +32,19 @@ const createTicketSchema = z.object({
 
 const updateTicketSchema = z
   .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    description: z.string().trim().min(1).max(5000).optional(),
     status: statusSchema.optional(),
     priority: prioritySchema.optional(),
     assigneeId: uuidSchema.nullable().optional(),
   })
   .refine(
     (data) =>
-      data.status !== undefined || data.priority !== undefined || data.assigneeId !== undefined,
+      data.title !== undefined ||
+      data.description !== undefined ||
+      data.status !== undefined ||
+      data.priority !== undefined ||
+      data.assigneeId !== undefined,
     { message: 'At least one field must be provided' },
   );
 
