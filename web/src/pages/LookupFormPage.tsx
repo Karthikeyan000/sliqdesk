@@ -260,7 +260,7 @@ export function LookupFormPage({ kind, itemKey, onCancel, onSaved }: LookupFormP
             )}
 
             {kind === 'statuses' && (
-              <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <label className="checkbox-inline">
                 <input
                   type="checkbox"
                   checked={isClosed}
@@ -272,9 +272,9 @@ export function LookupFormPage({ kind, itemKey, onCancel, onSaved }: LookupFormP
             )}
 
             {kind === 'roles' && (
-              <div className="form-grid" style={{ gap: '0.5rem' }}>
+              <div className="form-grid" style={{ gap: '0.6rem', alignItems: 'flex-start' }}>
                 <span style={{ fontWeight: 600 }}>Permissions</span>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <label className="checkbox-inline">
                   <input
                     type="checkbox"
                     checked={canCreateTickets}
@@ -282,7 +282,7 @@ export function LookupFormPage({ kind, itemKey, onCancel, onSaved }: LookupFormP
                   />
                   <span>Create tickets and add comments</span>
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <label className="checkbox-inline">
                   <input
                     type="checkbox"
                     checked={canUpdateAssignedTicket}
@@ -290,7 +290,7 @@ export function LookupFormPage({ kind, itemKey, onCancel, onSaved }: LookupFormP
                   />
                   <span>Update tickets assigned to self or unassigned</span>
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <label className="checkbox-inline">
                   <input
                     type="checkbox"
                     checked={canUpdateAnyTicket}
@@ -298,7 +298,7 @@ export function LookupFormPage({ kind, itemKey, onCancel, onSaved }: LookupFormP
                   />
                   <span>Update any ticket in the organization</span>
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <label className="checkbox-inline">
                   <input
                     type="checkbox"
                     checked={canManageMembers}
