@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
-import { CollapseIcon, LogoutIcon, MembersIcon, SdLogo, TicketsIcon } from './components/Icons';
+import { CollapseIcon, MembersIcon, SdLogo, TicketsIcon } from './components/Icons';
+import { ProfileMenu } from './components/ProfileMenu';
 import { AuthPage } from './pages/AuthPage';
 import { MembersPage } from './pages/MembersPage';
 import { TicketDetailPage } from './pages/TicketDetailPage';
@@ -160,29 +161,12 @@ export function App() {
             </button>
           )}
         </nav>
-
-        <div className="sidebar-footer">
-          <button
-            type="button"
-            className="sidebar-item sidebar-logout"
-            title="Log out"
-            onClick={() => void handleLogout()}
-          >
-            <span className="sidebar-icon">
-              <LogoutIcon />
-            </span>
-            {!sidebarCollapsed && <span className="sidebar-label">Log out</span>}
-          </button>
-        </div>
       </aside>
 
       <div className="app-main">
         <header className="topbar">
           <div className="topbar-title">{pageTitle}</div>
-          <div className="topbar-meta">
-            <span>{user.name}</span>
-            <span className="badge badge-role">{user.role}</span>
-          </div>
+          <ProfileMenu user={user} onLogout={() => void handleLogout()} />
         </header>
 
         <main className="container">
