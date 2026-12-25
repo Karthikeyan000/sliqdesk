@@ -1,3 +1,5 @@
+export type LookupRouteKind = 'statuses' | 'priorities' | 'roles';
+
 export type AppRoute =
   | { page: 'dashboard' }
   | { page: 'tickets' }
@@ -8,7 +10,17 @@ export type AppRoute =
   | { page: 'member-detail'; memberId: string }
   | { page: 'settings' }
   | { page: 'settings-sla' }
-  | { page: 'settings-lookups' };
+  | { page: 'settings-lookups'; tab?: LookupRouteKind }
+  | { page: 'settings-lookup-new'; kind: LookupRouteKind }
+  | { page: 'settings-lookup-detail'; kind: LookupRouteKind; key: string };
+
+function parseLookupKind(raw: string | undefined): LookupRouteKind | null {
+  const lower = (raw ?? '').toLowerCase();
+  if (lower === 'statuses' || lower === 'priorities' || lower === 'roles') {
+    return lower;
+  }
+  return null;
+}
 
 export function parseRoute(pathname: string): AppRoute {
   const cleaned = pathname.replace(/\/+$/, '') || '/';
@@ -57,6 +69,21 @@ export function parseRoute(pathname: string): AppRoute {
     if (parts.length === 2 && parts[1] === 'lookups') {
       return { page: 'settings-lookups' };
     }
+    if (parts[1] === 'lookups' && parts.length >= 3) {
+      const kind = parseLookupKind(parts[2]);
+      if (kind) {
+        if (parts.length === 3) {
+          return { page: 'settings-lookups', tab: kind };
+        }
+        if (parts.length === 4) {
+          const segment = parts[3] ?? '';
+          if (segment === 'new') {
+            return { page: 'settings-lookup-new', kind };
+          }
+          return { page: 'settings-lookup-detail', kind, key: decodeURIComponent(segment) };
+        }
+      }
+    }
   }
 
   return { page: 'dashboard' };
@@ -83,7 +110,11 @@ export function routeToPath(route: AppRoute): string {
     case 'settings-sla':
       return '/settings/sla';
     case 'settings-lookups':
-      return '/settings/lookups';
+      return route.tab ? `/settings/lookups/${route.tab}` : '/settings/lookups';
+    case 'settings-lookup-new':
+      return `/settings/lookups/${route.kind}/new`;
+    case 'settings-lookup-detail':
+      return `/settings/lookups/${route.kind}/${encodeURIComponent(route.key)}`;
   }
 }
 

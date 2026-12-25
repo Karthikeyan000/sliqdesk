@@ -4,6 +4,7 @@ import { CollapseIcon, DashboardIcon, SdLogo, SettingsIcon, TicketsIcon } from '
 import { ProfileMenu } from './components/ProfileMenu';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { LookupFormPage } from './pages/LookupFormPage';
 import { LookupsSettingsPage } from './pages/LookupsSettingsPage';
 import { MemberDetailPage } from './pages/MemberDetailPage';
 import { MembersPage } from './pages/MembersPage';
@@ -64,7 +65,9 @@ export function App() {
       route.page === 'member-detail' ||
       route.page === 'settings' ||
       route.page === 'settings-sla' ||
-      route.page === 'settings-lookups';
+      route.page === 'settings-lookups' ||
+      route.page === 'settings-lookup-new' ||
+      route.page === 'settings-lookup-detail';
     if (isAdminRoute && !canManageMembers(user.role)) {
       go({ page: 'dashboard' }, true);
     }
@@ -144,6 +147,8 @@ export function App() {
     route.page === 'settings' ||
     route.page === 'settings-sla' ||
     route.page === 'settings-lookups' ||
+    route.page === 'settings-lookup-new' ||
+    route.page === 'settings-lookup-detail' ||
     route.page === 'members' ||
     route.page === 'member-new' ||
     route.page === 'member-detail';
@@ -321,7 +326,30 @@ export function App() {
           )}
 
           {route.page === 'settings-lookups' && canManageMembers(user.role) && (
-            <LookupsSettingsPage onBack={() => go({ page: 'settings' })} />
+            <LookupsSettingsPage
+              initialTab={route.tab}
+              onBack={() => go({ page: 'settings' })}
+              onTabChange={(tab) => go({ page: 'settings-lookups', tab }, true)}
+              onNew={(kind) => go({ page: 'settings-lookup-new', kind })}
+              onEdit={(kind, key) => go({ page: 'settings-lookup-detail', kind, key })}
+            />
+          )}
+
+          {route.page === 'settings-lookup-new' && canManageMembers(user.role) && (
+            <LookupFormPage
+              kind={route.kind}
+              onCancel={() => go({ page: 'settings-lookups', tab: route.kind })}
+              onSaved={() => go({ page: 'settings-lookups', tab: route.kind })}
+            />
+          )}
+
+          {route.page === 'settings-lookup-detail' && canManageMembers(user.role) && (
+            <LookupFormPage
+              kind={route.kind}
+              itemKey={route.key}
+              onCancel={() => go({ page: 'settings-lookups', tab: route.kind })}
+              onSaved={() => go({ page: 'settings-lookups', tab: route.kind })}
+            />
           )}
         </main>
       </div>
