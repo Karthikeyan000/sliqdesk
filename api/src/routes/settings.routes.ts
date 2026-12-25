@@ -9,7 +9,7 @@ import {
   getOrgClockStopConfig,
   getOrgSlaPolicies,
   listOrgSettingsHistory,
-  updateOrgClockStopConfig,
+  updateOrgClockStopConfigWithHistory,
   updateOrgSlaPolicyWithHistory,
   type OrgClockStopConfig,
   type OrgSlaPolicy,
@@ -47,7 +47,11 @@ export interface SettingsRouterOptions {
     input: UpdateOrgSlaPolicyInput,
   ) => Promise<OrgSlaPolicy>;
   getClockStop: (orgId: string) => Promise<OrgClockStopConfig>;
-  updateClockStop: (orgId: string, input: OrgClockStopConfig) => Promise<OrgClockStopConfig>;
+  updateClockStop: (
+    orgId: string,
+    actorId: string,
+    input: OrgClockStopConfig,
+  ) => Promise<OrgClockStopConfig>;
   listHistory: (
     orgId: string,
     pagination: { page: number; pageSize: number },
@@ -72,8 +76,8 @@ export function createPoolSettingsHandlers(pool: pg.Pool, defaultFirstResponseMi
         pool,
       ),
     getClockStop: (orgId: string) => getOrgClockStopConfig(orgId, pool),
-    updateClockStop: (orgId: string, input: OrgClockStopConfig) =>
-      updateOrgClockStopConfig(orgId, input, pool),
+    updateClockStop: (orgId: string, actorId: string, input: OrgClockStopConfig) =>
+      updateOrgClockStopConfigWithHistory(orgId, actorId, input, pool),
     listHistory: (orgId: string, pagination: { page: number; pageSize: number }) =>
       listOrgSettingsHistory(orgId, pagination, pool),
   };
@@ -111,7 +115,7 @@ export function createSettingsRouter(options: SettingsRouterOptions): Router {
           parsed.error.flatten(),
         );
       }
-      const clockStop = await options.updateClockStop(auth.orgId, parsed.data);
+      const clockStop = await options.updateClockStop(auth.orgId, auth.userId, parsed.data);
       res.json({ clockStop });
     } catch (err) {
       next(err);

@@ -126,6 +126,8 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
         setClockStop(result.clockStop);
         setClockStopDraft(result.clockStop);
         setSavedNotice('Clock stop configuration saved.');
+        setHistoryPage(1);
+        await loadHistory(1);
       }
       setPending(null);
       await loadSettings();
@@ -310,7 +312,9 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
                   <tr key={item.id}>
                     <td>{new Date(item.createdAt).toLocaleString()}</td>
                     <td>
-                      {item.priority ? (
+                      {item.changeType === 'clock_stop' ? (
+                        <span className="badge badge-role">clock stop</span>
+                      ) : item.priority ? (
                         <span className={`badge badge-priority-${item.priority}`}>
                           {item.priority}
                         </span>
@@ -328,14 +332,22 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
                       )}
                     </td>
                     <td>
-                      {item.previousFirstResponseSlaMinutes !== null
-                        ? `${item.previousFirstResponseSlaMinutes}m → ${item.firstResponseSlaMinutes}m`
-                        : `${item.firstResponseSlaMinutes}m`}
+                      {item.changeType === 'clock_stop'
+                        ? item.previousFrtStopStatus && item.frtStopStatus
+                          ? `Stop: ${item.previousFrtStopStatus} → ${item.frtStopStatus}`
+                          : '—'
+                        : item.previousFirstResponseSlaMinutes !== null
+                          ? `${item.previousFirstResponseSlaMinutes}m → ${item.firstResponseSlaMinutes}m`
+                          : `${item.firstResponseSlaMinutes}m`}
                     </td>
                     <td>
-                      {item.previousResolutionSlaMinutes !== null
-                        ? `${item.previousResolutionSlaMinutes}m → ${item.resolutionSlaMinutes}m`
-                        : `${item.resolutionSlaMinutes}m`}
+                      {item.changeType === 'clock_stop'
+                        ? item.previousResolutionStopStatus && item.resolutionStopStatus
+                          ? `Stop: ${item.previousResolutionStopStatus} → ${item.resolutionStopStatus}`
+                          : '—'
+                        : item.previousResolutionSlaMinutes !== null
+                          ? `${item.previousResolutionSlaMinutes}m → ${item.resolutionSlaMinutes}m`
+                          : `${item.resolutionSlaMinutes}m`}
                     </td>
                   </tr>
                 ))}

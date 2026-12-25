@@ -72,7 +72,7 @@ describe('/api/settings', () => {
           updatedAt: new Date(),
         })),
         getClockStop: vi.fn(async () => sampleClockStop),
-        updateClockStop: vi.fn(async (_orgId, input) => input),
+        updateClockStop: vi.fn(async (_orgId, _actorId, input) => input),
         listHistory: vi.fn(async () => sampleHistory),
       },
     });
@@ -100,7 +100,7 @@ describe('/api/settings', () => {
       updatedAt: new Date(),
     }));
     const getClockStop = vi.fn(async () => sampleClockStop);
-    const updateClockStop = vi.fn(async (_orgId, input) => input);
+    const updateClockStop = vi.fn(async (_orgId, _actorId, input) => input);
     const listHistory = vi.fn(async () => sampleHistory);
     const app = createApp({
       logger: silentLogger,
@@ -139,7 +139,7 @@ describe('/api/settings', () => {
       .set('Cookie', cookie)
       .send({ frtStopStatus: 'resolved', resolutionStopStatus: 'closed' });
     expect(clockRes.status).toBe(200);
-    expect(updateClockStop).toHaveBeenCalledWith(ORG_A, {
+    expect(updateClockStop).toHaveBeenCalledWith(ORG_A, USER_ID, {
       frtStopStatus: 'resolved',
       resolutionStopStatus: 'closed',
     });
@@ -166,7 +166,7 @@ describe('/api/settings', () => {
           updatedAt: new Date(),
         })),
         getClockStop: vi.fn(async () => sampleClockStop),
-        updateClockStop: vi.fn(async (_orgId, input) => input),
+        updateClockStop: vi.fn(async (_orgId, _actorId, input) => input),
         listHistory: vi.fn(async () => sampleHistory),
       },
     });

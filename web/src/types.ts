@@ -108,15 +108,19 @@ export interface OrgSlaPolicy {
 export interface OrgSettingsHistoryItem {
   id: string;
   orgId: string;
+  changeType: 'sla_policy' | 'clock_stop';
   priority: TicketPriority | null;
   actorId: string | null;
   actorName: string | null;
   actorRole: Role | null;
   previousFirstResponseSlaMinutes: number | null;
-  firstResponseSlaMinutes: number;
+  firstResponseSlaMinutes: number | null;
   previousResolutionSlaMinutes: number | null;
-  resolutionSlaMinutes: number;
-  frtStopOnInProgress: boolean | null;
+  resolutionSlaMinutes: number | null;
+  previousFrtStopStatus: ClockStopStatus | null;
+  frtStopStatus: ClockStopStatus | null;
+  previousResolutionStopStatus: ClockStopStatus | null;
+  resolutionStopStatus: ClockStopStatus | null;
   createdAt: string;
 }
 

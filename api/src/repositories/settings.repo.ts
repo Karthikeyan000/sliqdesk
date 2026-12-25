@@ -25,15 +25,19 @@ export interface UpdateOrgSlaPolicyInput {
 export interface OrgSettingsHistoryRow {
   id: string;
   orgId: string;
+  changeType: 'sla_policy' | 'clock_stop';
   priority: TicketPriority | null;
   actorId: string | null;
   actorName: string | null;
   actorRole: Role | null;
   previousFirstResponseSlaMinutes: number | null;
-  firstResponseSlaMinutes: number;
+  firstResponseSlaMinutes: number | null;
   previousResolutionSlaMinutes: number | null;
-  resolutionSlaMinutes: number;
-  frtStopOnInProgress: boolean | null;
+  resolutionSlaMinutes: number | null;
+  previousFrtStopStatus: ClockStopStatus | null;
+  frtStopStatus: ClockStopStatus | null;
+  previousResolutionStopStatus: ClockStopStatus | null;
+  resolutionStopStatus: ClockStopStatus | null;
   createdAt: Date;
 }
 
@@ -54,15 +58,19 @@ interface RawPolicyRow {
 interface RawHistoryRow {
   id: string;
   org_id: string;
+  change_type: 'sla_policy' | 'clock_stop';
   priority: TicketPriority | null;
   actor_id: string | null;
   actor_name: string | null;
   actor_role: Role | null;
   previous_first_response_sla_minutes: number | null;
-  first_response_sla_minutes: number;
+  first_response_sla_minutes: number | null;
   previous_resolution_sla_minutes: number | null;
-  resolution_sla_minutes: number;
-  frt_stop_on_in_progress: boolean | null;
+  resolution_sla_minutes: number | null;
+  previous_frt_stop_status: ClockStopStatus | null;
+  frt_stop_status: ClockStopStatus | null;
+  previous_resolution_stop_status: ClockStopStatus | null;
+  resolution_stop_status: ClockStopStatus | null;
   created_at: Date;
 }
 
@@ -98,32 +106,80 @@ export async function getOrgClockStopConfig(
   };
 }
 
-export async function updateOrgClockStopConfig(
+export async function updateOrgClockStopConfigWithHistory(
   orgId: string,
+  actorId: string,
   input: OrgClockStopConfig,
-  db: Queryable,
+  pool: pg.Pool,
 ): Promise<OrgClockStopConfig> {
-  const result = await db.query<{
-    frt_stop_status: ClockStopStatus;
-    resolution_stop_status: ClockStopStatus;
-  }>(
-    `INSERT INTO organization_settings (org_id, frt_stop_status, resolution_stop_status, updated_at)
-     VALUES ($1, $2, $3, now())
-     ON CONFLICT (org_id) DO UPDATE
-       SET frt_stop_status = EXCLUDED.frt_stop_status,
-           resolution_stop_status = EXCLUDED.resolution_stop_status,
-           updated_at = now()
-     RETURNING frt_stop_status, resolution_stop_status`,
-    [orgId, input.frtStopStatus, input.resolutionStopStatus],
-  );
-  const row = result.rows[0];
-  if (!row) {
-    throw new Error('Failed to save clock stop configuration');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const prevResult = await client.query<{
+      frt_stop_status: ClockStopStatus;
+      resolution_stop_status: ClockStopStatus;
+    }>(
+      `SELECT frt_stop_status, resolution_stop_status
+       FROM organization_settings
+       WHERE org_id = $1
+       FOR UPDATE`,
+      [orgId],
+    );
+    const prev = prevResult.rows[0];
+    const prevFrt = prev?.frt_stop_status ?? 'in_progress';
+    const prevRes = prev?.resolution_stop_status ?? 'resolved';
+
+    if (prev && prevFrt === input.frtStopStatus && prevRes === input.resolutionStopStatus) {
+      await client.query('COMMIT');
+      return {
+        frtStopStatus: prevFrt,
+        resolutionStopStatus: prevRes,
+      };
+    }
+
+    const result = await client.query<{
+      frt_stop_status: ClockStopStatus;
+      resolution_stop_status: ClockStopStatus;
+    }>(
+      `INSERT INTO organization_settings (org_id, frt_stop_status, resolution_stop_status, updated_at)
+       VALUES ($1, $2, $3, now())
+       ON CONFLICT (org_id) DO UPDATE
+         SET frt_stop_status = EXCLUDED.frt_stop_status,
+             resolution_stop_status = EXCLUDED.resolution_stop_status,
+             updated_at = now()
+       RETURNING frt_stop_status, resolution_stop_status`,
+      [orgId, input.frtStopStatus, input.resolutionStopStatus],
+    );
+    const row = result.rows[0];
+    if (!row) {
+      throw new Error('Failed to save clock stop configuration');
+    }
+
+    await client.query(
+      `INSERT INTO organization_settings_history (
+         org_id,
+         change_type,
+         actor_id,
+         previous_frt_stop_status,
+         frt_stop_status,
+         previous_resolution_stop_status,
+         resolution_stop_status
+       )
+       VALUES ($1, 'clock_stop', $2, $3, $4, $5, $6)`,
+      [orgId, actorId, prevFrt, input.frtStopStatus, prevRes, input.resolutionStopStatus],
+    );
+
+    await client.query('COMMIT');
+    return {
+      frtStopStatus: row.frt_stop_status,
+      resolutionStopStatus: row.resolution_stop_status,
+    };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
   }
-  return {
-    frtStopStatus: row.frt_stop_status,
-    resolutionStopStatus: row.resolution_stop_status,
-  };
 }
 
 export async function getOrgSlaPolicies(
@@ -313,13 +369,16 @@ export async function listOrgSettingsHistory(
   const offset = (pagination.page - 1) * pagination.pageSize;
 
   const result = await db.query<RawHistoryRow>(
-    `SELECT h.id, h.org_id, h.priority, h.actor_id,
+    `SELECT h.id, h.org_id, h.change_type, h.priority, h.actor_id,
             u.name AS actor_name, u.role AS actor_role,
             h.previous_first_response_sla_minutes,
             h.first_response_sla_minutes,
             h.previous_resolution_sla_minutes,
             h.resolution_sla_minutes,
-            h.frt_stop_on_in_progress,
+            h.previous_frt_stop_status,
+            h.frt_stop_status,
+            h.previous_resolution_stop_status,
+            h.resolution_stop_status,
             h.created_at
      FROM organization_settings_history h
      LEFT JOIN users u ON u.org_id = h.org_id AND u.id = h.actor_id
@@ -333,6 +392,7 @@ export async function listOrgSettingsHistory(
     history: result.rows.map((row) => ({
       id: row.id,
       orgId: row.org_id,
+      changeType: row.change_type,
       priority: row.priority,
       actorId: row.actor_id,
       actorName: row.actor_name,
@@ -341,7 +401,10 @@ export async function listOrgSettingsHistory(
       firstResponseSlaMinutes: row.first_response_sla_minutes,
       previousResolutionSlaMinutes: row.previous_resolution_sla_minutes,
       resolutionSlaMinutes: row.resolution_sla_minutes,
-      frtStopOnInProgress: row.frt_stop_on_in_progress,
+      previousFrtStopStatus: row.previous_frt_stop_status,
+      frtStopStatus: row.frt_stop_status,
+      previousResolutionStopStatus: row.previous_resolution_stop_status,
+      resolutionStopStatus: row.resolution_stop_status,
       createdAt: row.created_at,
     })),
     pagination: {
