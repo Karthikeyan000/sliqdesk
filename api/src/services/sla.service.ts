@@ -16,10 +16,10 @@ export async function flagOverdueTickets(pool: pg.Pool): Promise<FlaggedTicket[]
     const result = await client.query<{ id: string; org_id: string }>(
       `UPDATE tickets
        SET overdue_at = now(),
-           sla_due_at = NULL,
+           resolution_due_at = NULL,
            updated_at = now()
-       WHERE sla_due_at IS NOT NULL
-         AND sla_due_at <= now()
+       WHERE resolution_due_at IS NOT NULL
+         AND resolution_due_at <= now()
          AND status NOT IN ('resolved', 'closed')
        RETURNING id, org_id`,
     );

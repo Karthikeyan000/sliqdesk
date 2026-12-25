@@ -158,12 +158,12 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
   }, [loadData, refreshTick]);
 
   useEffect(() => {
-    if (!ticket?.slaDueAt) {
+    if (!ticket?.slaDueAt && !ticket?.resolutionDueAt) {
       return;
     }
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [ticket?.slaDueAt]);
+  }, [ticket?.slaDueAt, ticket?.resolutionDueAt]);
 
   const requestUpdate = (patch: {
     status?: TicketStatus;
@@ -364,43 +364,78 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
           Created by {ticket.createdByName} on {new Date(ticket.createdAt).toLocaleString()}
         </p>
 
-        <div className="sla-strip">
-          <span className="sla-strip-label">FRT SLA:</span>
-          {ticket.overdueAt ? (
-            <>
-              <span className="badge badge-overdue">Breached</span>
-              <span className="muted">
-                Flagged overdue at {new Date(ticket.overdueAt).toLocaleString()}
+        <div className="sla-strip" style={{ gap: '1.25rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <span className="sla-strip-label">FRT SLA:</span>
+            {ticket.slaDueAt ? (
+              (() => {
+                const remainingSec = Math.floor(
+                  (new Date(ticket.slaDueAt).getTime() - nowMs) / 1000,
+                );
+                const absSec = Math.abs(remainingSec);
+                const mins = Math.floor(absSec / 60);
+                const secs = String(absSec % 60).padStart(2, '0');
+                return (
+                  <>
+                    <span
+                      className={`badge ${remainingSec <= 0 ? 'badge-status-in_progress' : 'badge-status-open'}`}
+                    >
+                      {remainingSec <= 0 ? `Elapsed +${mins}:${secs}` : `${mins}:${secs} left`}
+                    </span>
+                    <span className="muted">
+                      Due {new Date(ticket.slaDueAt).toLocaleTimeString()}
+                    </span>
+                  </>
+                );
+              })()
+            ) : (
+              <span className="badge badge-status-resolved">
+                {ticket.status === 'in_progress' ||
+                ticket.status === 'resolved' ||
+                ticket.status === 'closed'
+                  ? 'Stopped'
+                  : 'Responded'}
               </span>
-            </>
-          ) : ticket.slaDueAt ? (
-            (() => {
-              const remainingSec = Math.floor((new Date(ticket.slaDueAt).getTime() - nowMs) / 1000);
-              const absSec = Math.abs(remainingSec);
-              const mins = Math.floor(absSec / 60);
-              const secs = String(absSec % 60).padStart(2, '0');
-              return (
-                <>
-                  <span
-                    className={`badge ${remainingSec <= 0 ? 'badge-overdue' : 'badge-status-in_progress'}`}
-                  >
-                    {remainingSec <= 0 ? `Overdue by ${mins}:${secs}` : `${mins}:${secs} left`}
-                  </span>
-                  <span className="muted">
-                    Due {new Date(ticket.slaDueAt).toLocaleTimeString()}
-                  </span>
-                </>
-              );
-            })()
-          ) : (
-            <span className="badge badge-status-resolved">
-              {ticket.status === 'in_progress' ||
-              ticket.status === 'resolved' ||
-              ticket.status === 'closed'
-                ? 'Stopped'
-                : 'Not active'}
-            </span>
-          )}
+            )}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <span className="sla-strip-label">Resolution SLA:</span>
+            {ticket.overdueAt ? (
+              <>
+                <span className="badge badge-overdue">Breached</span>
+                <span className="muted">
+                  Breached at {new Date(ticket.overdueAt).toLocaleString()}
+                </span>
+              </>
+            ) : ticket.resolutionDueAt ? (
+              (() => {
+                const remainingSec = Math.floor(
+                  (new Date(ticket.resolutionDueAt).getTime() - nowMs) / 1000,
+                );
+                const absSec = Math.abs(remainingSec);
+                const hours = Math.floor(absSec / 3600);
+                const mins = Math.floor((absSec % 3600) / 60);
+                const secs = String(absSec % 60).padStart(2, '0');
+                const formatted =
+                  hours > 0 ? `${hours}h ${String(mins).padStart(2, '0')}m` : `${mins}:${secs}`;
+                return (
+                  <>
+                    <span
+                      className={`badge ${remainingSec <= 0 ? 'badge-overdue' : 'badge-status-in_progress'}`}
+                    >
+                      {remainingSec <= 0 ? `Breached by ${formatted}` : `${formatted} left`}
+                    </span>
+                    <span className="muted">
+                      Due {new Date(ticket.resolutionDueAt).toLocaleString()}
+                    </span>
+                  </>
+                );
+              })()
+            ) : (
+              <span className="badge badge-status-resolved">Stopped</span>
+            )}
+          </div>
         </div>
 
         <div className="form-row" style={{ marginTop: '1rem' }}>

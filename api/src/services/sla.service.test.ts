@@ -26,7 +26,7 @@ describe('flagOverdueTickets', () => {
     const calls = client.query.mock.calls.map(([sql]) => String(sql));
     expect(calls[0]).toBe('BEGIN');
     expect(calls[1]).toContain('UPDATE tickets');
-    expect(calls[1]).toContain('sla_due_at <= now()');
+    expect(calls[1]).toContain('resolution_due_at <= now()');
     expect(calls[2]).toBe('COMMIT');
     expect(calls.some((sql) => sql.includes('pg_notify'))).toBe(false);
     expect(client.release).toHaveBeenCalledTimes(1);

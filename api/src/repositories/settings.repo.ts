@@ -230,12 +230,17 @@ export async function getSlaPolicyForPriority(
   priority: TicketPriority,
   defaultMinutes: number,
   db: Queryable,
-): Promise<{ firstResponseSlaMinutes: number; frtStopOnInProgress: boolean }> {
+): Promise<{
+  firstResponseSlaMinutes: number;
+  resolutionSlaMinutes: number;
+  frtStopOnInProgress: boolean;
+}> {
   const result = await db.query<{
     first_response_sla_minutes: number;
+    resolution_sla_minutes: number;
     frt_stop_on_in_progress: boolean;
   }>(
-    `SELECT first_response_sla_minutes, frt_stop_on_in_progress
+    `SELECT first_response_sla_minutes, resolution_sla_minutes, frt_stop_on_in_progress
      FROM organization_sla_policies
      WHERE org_id = $1 AND priority = $2`,
     [orgId, priority],
@@ -243,6 +248,8 @@ export async function getSlaPolicyForPriority(
   const row = result.rows[0];
   return {
     firstResponseSlaMinutes: row?.first_response_sla_minutes ?? defaultMinutes,
+    resolutionSlaMinutes:
+      row?.resolution_sla_minutes ?? DEFAULT_POLICIES[priority].resolutionSlaMinutes,
     frtStopOnInProgress: row?.frt_stop_on_in_progress ?? true,
   };
 }

@@ -110,17 +110,15 @@ export function createTicketsService(pool: pg.Pool, slaMinutes: number): Tickets
           await assertValidAssignee(actor.orgId, assigneeId, client);
         }
 
+        const now = new Date();
         const policy = await getSlaPolicyForPriority(
           actor.orgId,
           input.priority,
           slaMinutes,
           client,
         );
-        const slaDueAt = computeSlaOnCreate(
-          input.priority,
-          new Date(),
-          policy.firstResponseSlaMinutes,
-        );
+        const slaDueAt = computeSlaOnCreate(input.priority, now, policy.firstResponseSlaMinutes);
+        const resolutionDueAt = new Date(now.getTime() + policy.resolutionSlaMinutes * 60 * 1000);
         const ticket = await createTicketRepo(
           actor.orgId,
           {
@@ -130,6 +128,7 @@ export function createTicketsService(pool: pg.Pool, slaMinutes: number): Tickets
             assigneeId,
             createdBy: actor.userId,
             slaDueAt,
+            resolutionDueAt,
           },
           client,
         );
@@ -219,6 +218,17 @@ export function createTicketsService(pool: pg.Pool, slaMinutes: number): Tickets
         const nextDescription =
           input.description !== undefined ? input.description.trim() : existing.description;
 
+        const statusOrder: Record<TicketStatus, number> = {
+          open: 0,
+          in_progress: 1,
+          resolved: 2,
+          closed: 3,
+        };
+        const resolutionDueAt =
+          statusOrder[nextStatus] >= statusOrder[clockStop.resolutionStopStatus]
+            ? null
+            : existing.resolutionDueAt;
+
         const updated = await updateOpenTicket(
           actor.orgId,
           ticketId,
@@ -229,6 +239,7 @@ export function createTicketsService(pool: pg.Pool, slaMinutes: number): Tickets
             priority: nextPriority,
             assigneeId: nextAssigneeId,
             slaDueAt,
+            resolutionDueAt,
           },
           client,
         );

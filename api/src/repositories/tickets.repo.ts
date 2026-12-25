@@ -13,6 +13,7 @@ interface RawTicketRow {
   created_by: string;
   created_by_name: string;
   sla_due_at: Date | null;
+  resolution_due_at: Date | null;
   overdue_at: Date | null;
   created_at: Date;
   updated_at: Date;
@@ -31,6 +32,7 @@ function mapTicket(row: RawTicketRow): TicketRow {
     createdBy: row.created_by,
     createdByName: row.created_by_name,
     slaDueAt: row.sla_due_at,
+    resolutionDueAt: row.resolution_due_at,
     overdueAt: row.overdue_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -41,7 +43,7 @@ const TICKET_SELECT_WITH_NAMES = `
   SELECT t.id, t.org_id, t.title, t.description, t.status, t.priority,
          t.assignee_id, a.name AS assignee_name,
          t.created_by, c.name AS created_by_name,
-         t.sla_due_at, t.overdue_at, t.created_at, t.updated_at
+         t.sla_due_at, t.resolution_due_at, t.overdue_at, t.created_at, t.updated_at
   FROM tickets t
   INNER JOIN users c ON c.org_id = t.org_id AND c.id = t.created_by
   LEFT JOIN users a ON a.org_id = t.org_id AND a.id = t.assignee_id
@@ -168,6 +170,7 @@ export interface LockedTicketRow {
   priority: TicketPriority;
   assigneeId: string | null;
   slaDueAt: Date | null;
+  resolutionDueAt: Date | null;
   overdueAt: Date | null;
 }
 
@@ -185,9 +188,11 @@ export async function lockTicketById(
     priority: TicketPriority;
     assignee_id: string | null;
     sla_due_at: Date | null;
+    resolution_due_at: Date | null;
     overdue_at: Date | null;
   }>(
-    `SELECT id, org_id, title, description, status, priority, assignee_id, sla_due_at, overdue_at
+    `SELECT id, org_id, title, description, status, priority, assignee_id,
+            sla_due_at, resolution_due_at, overdue_at
      FROM tickets
      WHERE org_id = $1 AND id = $2
      FOR UPDATE`,
@@ -206,6 +211,7 @@ export async function lockTicketById(
     priority: row.priority,
     assigneeId: row.assignee_id,
     slaDueAt: row.sla_due_at,
+    resolutionDueAt: row.resolution_due_at,
     overdueAt: row.overdue_at,
   };
 }
@@ -217,6 +223,7 @@ export interface CreateTicketRecordInput {
   assigneeId: string | null;
   createdBy: string;
   slaDueAt: Date | null;
+  resolutionDueAt: Date | null;
 }
 
 export async function createTicket(
@@ -225,8 +232,8 @@ export async function createTicket(
   db: Queryable,
 ): Promise<TicketRow> {
   const inserted = await db.query<{ id: string }>(
-    `INSERT INTO tickets (org_id, title, description, priority, assignee_id, created_by, sla_due_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO tickets (org_id, title, description, priority, assignee_id, created_by, sla_due_at, resolution_due_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      RETURNING id`,
     [
       orgId,
@@ -236,6 +243,7 @@ export async function createTicket(
       input.assigneeId,
       input.createdBy,
       input.slaDueAt,
+      input.resolutionDueAt,
     ],
   );
   const id = inserted.rows[0]?.id;
@@ -256,6 +264,7 @@ export interface UpdateTicketRecordInput {
   priority: TicketPriority;
   assigneeId: string | null;
   slaDueAt: Date | null;
+  resolutionDueAt: Date | null;
 }
 
 // Guarding status <> 'closed' in the UPDATE condition prevents races where a
@@ -274,6 +283,7 @@ export async function updateOpenTicket(
          priority = $6,
          assignee_id = $7,
          sla_due_at = $8,
+         resolution_due_at = $9,
          updated_at = now()
      WHERE org_id = $1 AND id = $2 AND status <> 'closed'
      RETURNING id`,
@@ -286,6 +296,7 @@ export async function updateOpenTicket(
       input.priority,
       input.assigneeId,
       input.slaDueAt,
+      input.resolutionDueAt,
     ],
   );
   if ((updated.rowCount ?? 0) === 0) {

@@ -65,6 +65,7 @@ export interface TicketRow {
   createdBy: string;
   createdByName: string;
   slaDueAt: Date | null;
+  resolutionDueAt: Date | null;
   overdueAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
