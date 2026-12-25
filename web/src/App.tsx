@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import { CollapseIcon, DashboardIcon, SdLogo, SettingsIcon, TicketsIcon } from './components/Icons';
+import { LogoLoader } from './components/LogoLoader';
 import { ProfileMenu } from './components/ProfileMenu';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -120,11 +121,7 @@ export function App() {
   };
 
   if (checkingAuth) {
-    return (
-      <main className="container">
-        <p className="muted">Loading SliqDesk...</p>
-      </main>
-    );
+    return <LogoLoader fullScreen label="Loading SliqDesk..." />;
   }
 
   if (!user) {

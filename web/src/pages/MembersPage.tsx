@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { LogoLoader } from '../components/LogoLoader';
 import type { Role, User } from '../types';
 
 interface MembersPageProps {
@@ -120,7 +121,7 @@ export function MembersPage({ refreshTick, onNewMember, onSelectMember }: Member
         </div>
 
         {loading ? (
-          <p className="muted">Loading members...</p>
+          <LogoLoader label="Loading members..." />
         ) : visibleMembers.length === 0 ? (
           <p className="muted">No members match your search.</p>
         ) : (

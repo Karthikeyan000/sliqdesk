@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
+import { LogoLoader } from '../components/LogoLoader';
 import { canCreateTicket } from '../permissions';
 import type { PaginationMeta, Ticket, TicketPriority, TicketStatus, User } from '../types';
 import { useLookups } from '../useLookups';
@@ -219,7 +220,7 @@ export function TicketsPage({ user, refreshTick, onNewTicket, onSelectTicket }: 
         </div>
 
         {loading ? (
-          <p className="muted">Loading tickets...</p>
+          <LogoLoader label="Loading tickets..." />
         ) : tickets.length === 0 ? (
           <p className="muted">No tickets match the current filters.</p>
         ) : (

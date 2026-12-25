@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { LogoLoader } from '../components/LogoLoader';
 import type { LookupRouteKind } from '../router';
 import type { LookupColor } from '../types';
 
@@ -175,7 +176,7 @@ export function LookupFormPage({ kind, itemKey, onCancel, onSaved }: LookupFormP
   };
 
   if (loading) {
-    return <p className="muted">Loading {entityName.toLowerCase()}...</p>;
+    return <LogoLoader label={`Loading ${entityName.toLowerCase()}...`} />;
   }
 
   return (

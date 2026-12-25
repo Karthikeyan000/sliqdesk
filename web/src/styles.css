@@ -1150,6 +1150,89 @@ tbody tr:last-child td {
   flex-shrink: 0;
 }
 
+.logo-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  min-height: 220px;
+  padding: 2rem 1rem;
+  animation: logo-loader-fade 0.18s ease-out;
+}
+
+.logo-loader-fullscreen {
+  min-height: 100vh;
+  background: var(--surface);
+}
+
+.logo-loader-mark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+  animation: logo-loader-pulse 1.5s ease-in-out infinite;
+}
+
+.logo-loader-fullscreen .logo-loader-mark {
+  width: 82px;
+  height: 82px;
+}
+
+.logo-loader-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2.5px solid var(--border);
+  border-top-color: var(--primary);
+  animation: logo-loader-spin 0.9s linear infinite;
+}
+
+.logo-loader-label {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+@keyframes logo-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes logo-loader-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+@keyframes logo-loader-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo-loader,
+  .logo-loader-mark,
+  .logo-loader-ring {
+    animation: none;
+  }
+}
+
 .sla-strip {
   display: flex;
   flex-wrap: wrap;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { LogoLoader } from '../components/LogoLoader';
 import type { Role, User } from '../types';
 import { useLookups } from '../useLookups';
 
@@ -75,7 +76,7 @@ export function MemberDetailPage({
   };
 
   if (loading) {
-    return <p className="muted">Loading member...</p>;
+    return <LogoLoader label="Loading member..." />;
   }
 
   return (
