@@ -113,6 +113,10 @@ All errors share one JSON shape: `{ "error": { "code", "message", "details" } }`
 | `PATCH` | `/api/settings/:priority` | Admin | Updates one priority's First Response & Resolution SLA (skips no-op saves; logs history) |
 | `PATCH` | `/api/settings/clock-stop` | Admin | Updates FRT & Resolution clock-stop statuses (skips no-op saves; logs history) |
 | `GET` | `/api/settings/history` | Admin | Paginated SLA policy & clock-stop change history |
+| `GET` | `/api/lookups` | Authenticated | Returns org-configured statuses, priorities, and roles for dynamic UI dropdowns |
+| `GET` | `/api/settings/lookups` | Admin | Returns org statuses, priorities, and roles with live usage counts |
+| `POST\|PATCH\|DELETE` | `/api/settings/lookups/{statuses\|priorities\|roles}` | Admin | Create/edit/delete custom values; blocks deletion (`409`) if in use or protected (`open`, `closed`, `admin`) |
+| `GET` | `/api/settings/audit-logs` | Admin | Paginated shared admin audit log filtered by `entityType` (`status`, `priority`, `role`, `member`) |
 | `POST` | `/api/uploads` | Admin, Agent | Uploads an image (PNG/JPEG/WebP/GIF, max 2 MB) via base64 JSON |
 | `GET` | `/api/uploads/:id` | Authenticated | Serves an image belonging to the caller's org (`404` for other orgs) |
 | `GET` | `/api/events` | Authenticated | SSE stream for org-scoped real-time events (IDs + type only) |
@@ -130,14 +134,15 @@ All errors share one JSON shape: `{ "error": { "code", "message", "details" } }`
 | Frontend (auth, list, detail, comments, members, live updates) | Done | Role-aware controls, URL routing, collapsible sidebar, live SSE refetch and SLA alert banner. |
 | Docker Compose one-command startup | Done | Last clean-clone verification ran at Phase 8; re-verify clean clone after merging `dev` to `main` before submitting. |
 | Seed data (2 orgs, 3 roles each, sample tickets) | Done | Idempotent `api/src/db/seed.ts` runs automatically after migrations on startup. |
-| Unit tests & linting | Done | One command each (`npm test`, `npm run lint`, `npm run format:check`, `npm run typecheck`); 63 unit/route tests passing. |
+| Unit tests & linting | Done | One command each (`npm test`, `npm run lint`, `npm run format:check`, `npm run typecheck`); 66 unit/route tests passing. |
 | Public GitHub/GitLab repository | Partial | Repository exists under `Karthikeyan000/sliqdesk` as private with latest features on `dev`; merge `dev` -> `main` and switch to public before submission. |
 
 ### Optional extras & additional features added
 | Feature | Status | Notes |
 | --- | --- | --- |
 | Multi-instance real-time (`pg_notify` + `LISTEN`) | Done | Works across multiple API instances without Redis. |
-| Audit log (ticket history + SLA settings history) | Done | `ticket_history` (with clickable `#n` comment links) and paginated `organization_settings_history` (including clock-stop changes). |
+| Audit log (ticket history + SLA settings + shared `audit_logs`) | Done | Dedicated `ticket_history` (with clickable `#n` comment links), paginated `organization_settings_history`, and shared `audit_logs` for admin configuration changes. |
+| Configurable Statuses, Priorities & Roles (`/settings/lookups`) | Done | Per-org tables with composite same-org FKs (`012_configurable_lookups.sql`), inline edit, dynamic dropdowns across the app via `GET /api/lookups`, and `409` delete protection showing exact usage counts/places. |
 | Role-aware Dashboard (`/dashboard`) | Done | KPI cards (Admin/Viewer vs Agent), Year/Month/Admin-only Assignee filters, inline SVG Monthly Volume & Resolution Rate chart, SLA Tracking donut, and Assignee Performance table. |
 | Priority-based SLA & Clock Stop configuration (`/settings/sla`) | Done | Separate targets for `urgent`/`high`/`medium`/`low`, org-wide FRT & Resolution clock-stop status dropdowns, no-op save guards, live dual FRT + Resolution timers on `/tickets/:id`, and always-time colored SLA column on `/tickets`. |
 | Ticket title/description editing & safe Rich Text | Done | Inline editing for Admin/Agent with ownership & closed-ticket guards; Markdown toolbar with **Write/Preview** toggle, zero `dangerouslySetInnerHTML`. |
@@ -175,5 +180,9 @@ All errors share one JSON shape: `{ "error": { "code", "message", "details" } }`
 ## AI usage
 
 - Tool used: Antigravity (AI coding assistant).
-- Used for: scaffolding the repository, SQL migrations (`001`–`011`) and seed script, Express/TypeScript API layers, SSE/SLA worker, React frontend, Docker Compose setup, unit tests, and documentation.
-- Rejected or corrected suggestion: _(to be filled in by the developer)_.
+- Used for: scaffolding the repository, SQL migrations (`001`–`012`) and seed script, Express/TypeScript API layers, SSE/SLA worker, React frontend, Docker Compose setup, unit tests, and documentation.
+- Rejected or corrected suggestions:
+  1. **Lookup edit UX & checkbox alignment:** The initial lookup settings implementation placed create and edit forms inline inside the `LookupsSettingsPage` table. That approach was replaced with dedicated routes (`/settings/lookups/{statuses|priorities|roles}/new` and `/:key`), and checkbox alignment was corrected after the global `label { flex-direction: column }` rule stacked checkboxes above their labels.
+  2. **Redis caching & session token length:** During Phase 2 planning we considered shortening session tokens from 32 to 16/24 bytes and adding Redis caching for database load. After reviewing the security and invalidation trade-offs, 32-byte CSPRNG tokens were kept and Redis was deferred so role changes and session revocations stay strongly consistent via PostgreSQL without extra infrastructure.
+  3. **Separating FRT vs. Resolution SLA & clock-stop rules:** The initial SLA design used a single high/urgent deadline with hardcoded stop behavior. It was revised to separate **FRT SLA** (response speed) from **Resolution SLA** (overdue breach flagging), make targets configurable per priority, add org-wide clock-stop status dropdowns, and block no-op saves so change history only records real edits.
+  4. **Hardcoded enums vs. configurable lookups with delete protection:** Statuses, priorities, and roles were originally hardcoded with PostgreSQL `CHECK` constraints. The design was updated to org-scoped lookup tables with composite same-org foreign keys, a shared `audit_logs` table (separate from `ticket_history`), and `409 Conflict` delete protection reporting every place an item is used.

@@ -22,6 +22,26 @@ describe('router', () => {
     expect(routeToPath({ page: 'settings' })).toBe('/settings');
     expect(parseRoute('/settings/sla')).toEqual({ page: 'settings-sla' });
     expect(routeToPath({ page: 'settings-sla' })).toBe('/settings/sla');
+    expect(parseRoute('/settings/lookups')).toEqual({ page: 'settings-lookups' });
+    expect(parseRoute('/settings/lookups/Statuses/new')).toEqual({
+      page: 'settings-lookup-new',
+      kind: 'statuses',
+    });
+    expect(parseRoute('/settings/lookups/priorities/urgent')).toEqual({
+      page: 'settings-lookup-detail',
+      kind: 'priorities',
+      key: 'urgent',
+    });
+    expect(parseRoute('/settings/lookups/roles/new')).toEqual({
+      page: 'settings-lookup-new',
+      kind: 'roles',
+    });
+    expect(routeToPath({ page: 'settings-lookup-new', kind: 'statuses' })).toBe(
+      '/settings/lookups/statuses/new',
+    );
+    expect(routeToPath({ page: 'settings-lookup-detail', kind: 'roles', key: 'agent' })).toBe(
+      '/settings/lookups/roles/agent',
+    );
   });
 
   it('falls back to dashboard for unknown paths and formats paths consistently', () => {

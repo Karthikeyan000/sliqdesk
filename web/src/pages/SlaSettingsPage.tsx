@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { useLookups } from '../useLookups';
 import type {
   ClockStopStatus,
   OrgClockStopConfig,
@@ -22,6 +23,7 @@ interface DraftValues {
 type PendingSave = { kind: 'policy'; priority: TicketPriority } | { kind: 'clock-stop' } | null;
 
 export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
+  const lookups = useLookups();
   const [policies, setPolicies] = useState<OrgSlaPolicy[]>([]);
   const [drafts, setDrafts] = useState<Record<TicketPriority, DraftValues>>({
     urgent: { firstResponseSlaMinutes: '2', resolutionSlaMinutes: '30' },
@@ -114,6 +116,10 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
     try {
       if (pending.kind === 'policy') {
         const draft = drafts[pending.priority];
+        if (!draft) {
+          setPending(null);
+          return;
+        }
         await api.updateSlaPolicy(pending.priority, {
           firstResponseSlaMinutes: Number(draft.firstResponseSlaMinutes),
           resolutionSlaMinutes: Number(draft.resolutionSlaMinutes),
@@ -174,7 +180,10 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
             </thead>
             <tbody>
               {policies.map((policy) => {
-                const draft = drafts[policy.priority];
+                const draft = drafts[policy.priority] ?? {
+                  firstResponseSlaMinutes: String(policy.firstResponseSlaMinutes),
+                  resolutionSlaMinutes: String(policy.resolutionSlaMinutes),
+                };
                 const isDirty =
                   Number(draft.firstResponseSlaMinutes) !== policy.firstResponseSlaMinutes ||
                   Number(draft.resolutionSlaMinutes) !== policy.resolutionSlaMinutes;
@@ -250,9 +259,13 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
                 }))
               }
             >
-              <option value="in_progress">in_progress</option>
-              <option value="resolved">resolved</option>
-              <option value="closed">closed</option>
+              {lookups.statuses
+                .filter((s) => s.key !== 'open')
+                .map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {s.label}
+                  </option>
+                ))}
             </select>
           </label>
 
@@ -268,9 +281,13 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
                 }))
               }
             >
-              <option value="in_progress">in_progress</option>
-              <option value="resolved">resolved</option>
-              <option value="closed">closed</option>
+              {lookups.statuses
+                .filter((s) => s.key !== 'open')
+                .map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {s.label}
+                  </option>
+                ))}
             </select>
           </label>
 
@@ -391,7 +408,7 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
         }
         message={
           pending?.kind === 'policy'
-            ? `Set ${pending.priority.toUpperCase()} First Response SLA to ${drafts[pending.priority].firstResponseSlaMinutes} minutes and Resolution SLA to ${drafts[pending.priority].resolutionSlaMinutes} minutes?`
+            ? `Set ${pending.priority.toUpperCase()} First Response SLA to ${drafts[pending.priority]?.firstResponseSlaMinutes ?? ''} minutes and Resolution SLA to ${drafts[pending.priority]?.resolutionSlaMinutes ?? ''} minutes?`
             : `Stop FRT clock at ${clockStopDraft.frtStopStatus} and Resolution clock at ${clockStopDraft.resolutionStopStatus}?`
         }
         confirmLabel="Save"

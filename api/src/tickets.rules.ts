@@ -14,7 +14,11 @@ export function canTransitionStatus(from: TicketStatus, to: TicketStatus): boole
   if (from === to) {
     return true;
   }
-  return ALLOWED_TRANSITIONS[from].includes(to);
+  const allowed = ALLOWED_TRANSITIONS[from];
+  if (!allowed || !(to in ALLOWED_TRANSITIONS)) {
+    return true;
+  }
+  return allowed.includes(to);
 }
 
 export function isSlaPriority(priority: TicketPriority): boolean {
@@ -40,10 +44,10 @@ export interface SlaUpdateContext {
   nextPriority: TicketPriority;
   now: Date;
   slaMinutes: number;
-  frtStopStatus?: 'in_progress' | 'resolved' | 'closed';
+  frtStopStatus?: TicketStatus;
 }
 
-const STATUS_STAGE: Record<TicketStatus, number> = {
+const STATUS_STAGE: Record<string, number> = {
   open: 0,
   in_progress: 1,
   resolved: 2,
@@ -56,7 +60,12 @@ export function computeSlaOnUpdate(ctx: SlaUpdateContext): Date | null {
   }
 
   const stopStatus = ctx.frtStopStatus ?? 'resolved';
-  if (STATUS_STAGE[ctx.nextStatus] >= STATUS_STAGE[stopStatus]) {
+  if (ctx.nextStatus === stopStatus) {
+    return null;
+  }
+  const nextStage = STATUS_STAGE[ctx.nextStatus];
+  const stopStage = STATUS_STAGE[stopStatus];
+  if (nextStage !== undefined && stopStage !== undefined && nextStage >= stopStage) {
     return null;
   }
 

@@ -218,16 +218,20 @@ export function createTicketsService(pool: pg.Pool, slaMinutes: number): Tickets
         const nextDescription =
           input.description !== undefined ? input.description.trim() : existing.description;
 
-        const statusOrder: Record<TicketStatus, number> = {
+        const statusOrder: Record<string, number> = {
           open: 0,
           in_progress: 1,
           resolved: 2,
           closed: 3,
         };
-        const resolutionDueAt =
-          statusOrder[nextStatus] >= statusOrder[clockStop.resolutionStopStatus]
-            ? null
-            : existing.resolutionDueAt;
+        const nextStage = statusOrder[nextStatus];
+        const stopStage = statusOrder[clockStop.resolutionStopStatus];
+        const shouldStopResolution =
+          nextStatus === clockStop.resolutionStopStatus ||
+          nextStatus === 'resolved' ||
+          nextStatus === 'closed' ||
+          (nextStage !== undefined && stopStage !== undefined && nextStage >= stopStage);
+        const resolutionDueAt = shouldStopResolution ? null : existing.resolutionDueAt;
 
         const updated = await updateOpenTicket(
           actor.orgId,

@@ -56,6 +56,10 @@ async function main(): Promise<void> {
       authService,
       ...settingsHandlers,
     },
+    lookups: {
+      authService,
+      pool,
+    },
     uploads: {
       authService,
       ...uploadHandlers,

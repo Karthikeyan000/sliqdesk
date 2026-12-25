@@ -4,6 +4,7 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { RichTextEditor } from '../components/RichTextEditor';
 import { canCreateTicket } from '../permissions';
 import type { TicketPriority, User } from '../types';
+import { useLookups } from '../useLookups';
 
 interface NewTicketPageProps {
   user: User;
@@ -12,6 +13,7 @@ interface NewTicketPageProps {
 }
 
 export function NewTicketPage({ user, onCancel, onCreated }: NewTicketPageProps) {
+  const lookups = useLookups();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<TicketPriority>('medium');
@@ -93,10 +95,11 @@ export function NewTicketPage({ user, onCancel, onCreated }: NewTicketPageProps)
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as TicketPriority)}
               >
-                <option value="low">low</option>
-                <option value="medium">medium</option>
-                <option value="high">high</option>
-                <option value="urgent">urgent</option>
+                {lookups.priorities.map((p) => (
+                  <option key={p.key} value={p.key}>
+                    {p.label}
+                  </option>
+                ))}
               </select>
             </label>
             <button className="btn" type="submit" disabled={submitting}>

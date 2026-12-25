@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { canCreateTicket } from '../permissions';
 import type { PaginationMeta, Ticket, TicketPriority, TicketStatus, User } from '../types';
+import { useLookups } from '../useLookups';
 
 interface TicketsPageProps {
   user: User;
@@ -66,6 +67,7 @@ function renderTicketSla(ticket: Ticket, nowMs: number) {
 }
 
 export function TicketsPage({ user, refreshTick, onNewTicket, onSelectTicket }: TicketsPageProps) {
+  const lookups = useLookups();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
     page: 1,
@@ -174,10 +176,11 @@ export function TicketsPage({ user, refreshTick, onNewTicket, onSelectTicket }: 
               }}
             >
               <option value="">All</option>
-              <option value="open">open</option>
-              <option value="in_progress">in_progress</option>
-              <option value="resolved">resolved</option>
-              <option value="closed">closed</option>
+              {lookups.statuses.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
+                </option>
+              ))}
             </select>
           </label>
 
@@ -191,10 +194,11 @@ export function TicketsPage({ user, refreshTick, onNewTicket, onSelectTicket }: 
               }}
             >
               <option value="">All</option>
-              <option value="low">low</option>
-              <option value="medium">medium</option>
-              <option value="high">high</option>
-              <option value="urgent">urgent</option>
+              {lookups.priorities.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.label}
+                </option>
+              ))}
             </select>
           </label>
 

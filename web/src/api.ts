@@ -1,9 +1,16 @@
 import type {
+  AuditEntityType,
+  AuditLogItem,
   CommentItem,
   DashboardData,
+  LookupColor,
   OrgClockStopConfig,
+  OrgLookups,
+  OrgPriorityItem,
+  OrgRoleItem,
   OrgSettingsHistoryItem,
   OrgSlaPolicy,
+  OrgStatusItem,
   PaginationMeta,
   Role,
   Ticket,
@@ -189,6 +196,107 @@ export const api = {
     if (query.page) params.set('page', String(query.page));
     if (query.pageSize) params.set('pageSize', String(query.pageSize));
     return request(`/api/settings/history?${params.toString()}`);
+  },
+  getLookups(): Promise<OrgLookups> {
+    return request('/api/lookups');
+  },
+  getAdminLookups(): Promise<OrgLookups> {
+    return request('/api/settings/lookups');
+  },
+  createStatus(input: {
+    key?: string;
+    label: string;
+    color: LookupColor;
+    isClosed: boolean;
+    sortOrder: number;
+  }): Promise<{ status: OrgStatusItem }> {
+    return request('/api/settings/lookups/statuses', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  updateStatus(
+    key: string,
+    input: { label?: string; color?: LookupColor; isClosed?: boolean; sortOrder?: number },
+  ): Promise<{ status: OrgStatusItem }> {
+    return request(`/api/settings/lookups/statuses/${encodeURIComponent(key)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+  deleteStatus(key: string): Promise<void> {
+    return request(`/api/settings/lookups/statuses/${encodeURIComponent(key)}`, {
+      method: 'DELETE',
+    });
+  },
+  createPriority(input: {
+    key?: string;
+    label: string;
+    color: LookupColor;
+    sortOrder: number;
+  }): Promise<{ priority: OrgPriorityItem }> {
+    return request('/api/settings/lookups/priorities', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  updatePriority(
+    key: string,
+    input: { label?: string; color?: LookupColor; sortOrder?: number },
+  ): Promise<{ priority: OrgPriorityItem }> {
+    return request(`/api/settings/lookups/priorities/${encodeURIComponent(key)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+  deletePriority(key: string): Promise<void> {
+    return request(`/api/settings/lookups/priorities/${encodeURIComponent(key)}`, {
+      method: 'DELETE',
+    });
+  },
+  createRole(input: {
+    key?: string;
+    label: string;
+    canCreateTickets: boolean;
+    canUpdateAnyTicket: boolean;
+    canUpdateAssignedTicket: boolean;
+    canManageMembers: boolean;
+  }): Promise<{ role: OrgRoleItem }> {
+    return request('/api/settings/lookups/roles', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  updateRole(
+    key: string,
+    input: {
+      label?: string;
+      canCreateTickets?: boolean;
+      canUpdateAnyTicket?: boolean;
+      canUpdateAssignedTicket?: boolean;
+      canManageMembers?: boolean;
+    },
+  ): Promise<{ role: OrgRoleItem }> {
+    return request(`/api/settings/lookups/roles/${encodeURIComponent(key)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+  deleteRole(key: string): Promise<void> {
+    return request(`/api/settings/lookups/roles/${encodeURIComponent(key)}`, {
+      method: 'DELETE',
+    });
+  },
+  listAuditLogs(query: {
+    entityType?: AuditEntityType;
+    page?: number;
+    pageSize?: number;
+  }): Promise<{ logs: AuditLogItem[]; pagination: PaginationMeta }> {
+    const params = new URLSearchParams();
+    if (query.entityType) params.set('entityType', query.entityType);
+    if (query.page) params.set('page', String(query.page));
+    if (query.pageSize) params.set('pageSize', String(query.pageSize));
+    return request(`/api/settings/audit-logs?${params.toString()}`);
   },
   async uploadImage(file: File): Promise<{ id: string; url: string }> {
     const allowed = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];

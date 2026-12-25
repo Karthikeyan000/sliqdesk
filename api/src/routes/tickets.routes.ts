@@ -9,8 +9,12 @@ import type { CommentsService } from '../services/comments.service.js';
 import type { TicketsService } from '../services/tickets.service.js';
 
 const uuidSchema = z.string().uuid();
-const statusSchema = z.enum(['open', 'in_progress', 'resolved', 'closed']);
-const prioritySchema = z.enum(['low', 'medium', 'high', 'urgent']);
+const lookupKeySchema = z
+  .string()
+  .trim()
+  .regex(/^[a-z][a-z0-9_]{1,39}$/);
+const statusSchema = lookupKeySchema;
+const prioritySchema = lookupKeySchema;
 
 const listTicketsQuerySchema = z.object({
   status: statusSchema.optional(),

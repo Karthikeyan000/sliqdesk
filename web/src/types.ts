@@ -1,6 +1,74 @@
-export type Role = 'admin' | 'agent' | 'viewer';
-export type TicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
-export type TicketPriority = 'low' | 'medium' | 'high' | 'urgent';
+export type Role = 'admin' | 'agent' | 'viewer' | (string & {});
+export type TicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed' | (string & {});
+export type TicketPriority = 'low' | 'medium' | 'high' | 'urgent' | (string & {});
+
+export type LookupColor = 'slate' | 'blue' | 'amber' | 'green' | 'red' | 'purple' | 'gray';
+
+export interface LookupUsagePlace {
+  place: string;
+  count: number;
+}
+
+export interface OrgStatusItem {
+  orgId: string;
+  key: string;
+  label: string;
+  color: LookupColor;
+  isClosed: boolean;
+  sortOrder: number;
+  isSystem: boolean;
+  createdAt: string;
+  usageCount: number;
+  usagePlaces: LookupUsagePlace[];
+}
+
+export interface OrgPriorityItem {
+  orgId: string;
+  key: string;
+  label: string;
+  color: LookupColor;
+  sortOrder: number;
+  isSystem: boolean;
+  createdAt: string;
+  usageCount: number;
+  usagePlaces: LookupUsagePlace[];
+}
+
+export interface OrgRoleItem {
+  orgId: string;
+  key: string;
+  label: string;
+  canCreateTickets: boolean;
+  canUpdateAnyTicket: boolean;
+  canUpdateAssignedTicket: boolean;
+  canManageMembers: boolean;
+  isSystem: boolean;
+  createdAt: string;
+  usageCount: number;
+  usagePlaces: LookupUsagePlace[];
+}
+
+export interface OrgLookups {
+  statuses: OrgStatusItem[];
+  priorities: OrgPriorityItem[];
+  roles: OrgRoleItem[];
+}
+
+export type AuditEntityType = 'status' | 'priority' | 'role' | 'member';
+
+export interface AuditLogItem {
+  id: string;
+  orgId: string;
+  actorId: string | null;
+  actorName: string | null;
+  actorRole: Role | null;
+  entityType: AuditEntityType;
+  entityKey: string;
+  action: 'created' | 'updated' | 'deleted';
+  summary: string;
+  changes: Record<string, unknown> | null;
+  createdAt: string;
+}
 
 export interface User {
   id: string;

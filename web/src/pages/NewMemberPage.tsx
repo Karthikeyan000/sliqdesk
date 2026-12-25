@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
 import type { Role } from '../types';
+import { useLookups } from '../useLookups';
 
 interface NewMemberPageProps {
   onCancel: () => void;
@@ -9,6 +10,7 @@ interface NewMemberPageProps {
 }
 
 export function NewMemberPage({ onCancel, onCreated }: NewMemberPageProps) {
+  const lookups = useLookups();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('agent');
@@ -73,9 +75,11 @@ export function NewMemberPage({ onCancel, onCreated }: NewMemberPageProps) {
           <label>
             Role
             <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
-              <option value="admin">admin</option>
-              <option value="agent">agent</option>
-              <option value="viewer">viewer</option>
+              {lookups.roles.map((r) => (
+                <option key={r.key} value={r.key}>
+                  {r.label}
+                </option>
+              ))}
             </select>
           </label>
           <label>

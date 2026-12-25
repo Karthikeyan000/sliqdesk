@@ -4,6 +4,7 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { RichText } from '../components/RichText';
 import { RichTextEditor } from '../components/RichTextEditor';
 import { allowedNextStatuses, canAddComment, canUpdateTicket } from '../permissions';
+import { useLookups } from '../useLookups';
 import type {
   CommentItem,
   Ticket,
@@ -64,6 +65,7 @@ const COMMENTS_PAGE_SIZE = 5;
 const HISTORY_PAGE_SIZE = 5;
 
 export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: TicketDetailPageProps) {
+  const lookups = useLookups();
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [comments, setComments] = useState<CommentItem[]>([]);
   const [history, setHistory] = useState<TicketHistoryItem[]>([]);
@@ -493,11 +495,17 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
               value={ticket.status}
               onChange={(e) => requestUpdate({ status: e.target.value as TicketStatus })}
             >
-              {statusOptions.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
+              {lookups.statuses
+                .filter((s) =>
+                  ticket.status === 'closed'
+                    ? s.key === 'closed'
+                    : statusOptions.includes(s.key) || !s.isSystem,
+                )
+                .map((st) => (
+                  <option key={st.key} value={st.key}>
+                    {st.label}
+                  </option>
+                ))}
             </select>
           </label>
 
@@ -508,10 +516,11 @@ export function TicketDetailPage({ user, ticketId, refreshTick, onBack }: Ticket
               value={ticket.priority}
               onChange={(e) => requestUpdate({ priority: e.target.value as TicketPriority })}
             >
-              <option value="low">low</option>
-              <option value="medium">medium</option>
-              <option value="high">high</option>
-              <option value="urgent">urgent</option>
+              {lookups.priorities.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.label}
+                </option>
+              ))}
             </select>
           </label>
 
