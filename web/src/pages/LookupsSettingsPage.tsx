@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError, api } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
 import type { LookupRouteKind } from '../router';
@@ -52,6 +52,9 @@ export function LookupsSettingsPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [searchInput, setSearchInput] = useState('');
+  const [sortBy, setSortBy] = useState<'label' | 'key' | 'extra' | 'usage'>('label');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
   const [history, setHistory] = useState<AuditLogItem[]>([]);
   const [historyPage, setHistoryPage] = useState(1);
@@ -114,10 +117,101 @@ export function LookupsSettingsPage({
   const handleTabChange = (tab: LookupRouteKind) => {
     setActiveTab(tab);
     setHistoryPage(1);
+    setSearchInput('');
+    setSortBy('label');
+    setSortDir('asc');
     setError(null);
     setNotice(null);
     onTabChange(tab);
   };
+
+  const toggleSort = (col: 'label' | 'key' | 'extra' | 'usage') => {
+    if (sortBy === col) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(col);
+      setSortDir('asc');
+    }
+  };
+
+  const sortIndicator = (col: 'label' | 'key' | 'extra' | 'usage'): string => {
+    if (sortBy !== col) return '↕';
+    return sortDir === 'asc' ? '↑' : '↓';
+  };
+
+  const rolePermissionsText = (item: OrgRoleItem): string =>
+    [
+      item.canCreateTickets ? 'Create/comment' : null,
+      item.canUpdateAnyTicket
+        ? 'Edit any ticket'
+        : item.canUpdateAssignedTicket
+          ? 'Edit own/unassigned'
+          : null,
+      item.canManageMembers ? 'Admin' : null,
+    ]
+      .filter(Boolean)
+      .join(', ') || 'View only';
+
+  const visibleStatuses = useMemo(() => {
+    const q = searchInput.trim().toLowerCase();
+    const filtered = q
+      ? lookups.statuses.filter(
+          (item) =>
+            item.label.toLowerCase().includes(q) ||
+            item.key.toLowerCase().includes(q) ||
+            (item.isClosed ? 'yes closed' : 'no open').includes(q),
+        )
+      : lookups.statuses;
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      if (sortBy === 'label') cmp = a.label.localeCompare(b.label);
+      else if (sortBy === 'key') cmp = a.key.localeCompare(b.key);
+      else if (sortBy === 'extra') cmp = Number(a.isClosed) - Number(b.isClosed);
+      else cmp = a.usageCount - b.usageCount;
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+  }, [lookups.statuses, searchInput, sortBy, sortDir]);
+
+  const visiblePriorities = useMemo(() => {
+    const q = searchInput.trim().toLowerCase();
+    const filtered = q
+      ? lookups.priorities.filter(
+          (item) =>
+            item.label.toLowerCase().includes(q) ||
+            item.key.toLowerCase().includes(q) ||
+            String(item.sortOrder).includes(q),
+        )
+      : lookups.priorities;
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      if (sortBy === 'label') cmp = a.label.localeCompare(b.label);
+      else if (sortBy === 'key') cmp = a.key.localeCompare(b.key);
+      else if (sortBy === 'extra') cmp = a.sortOrder - b.sortOrder;
+      else cmp = a.usageCount - b.usageCount;
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+  }, [lookups.priorities, searchInput, sortBy, sortDir]);
+
+  const visibleRoles = useMemo(() => {
+    const q = searchInput.trim().toLowerCase();
+    const filtered = q
+      ? lookups.roles.filter(
+          (item) =>
+            item.label.toLowerCase().includes(q) ||
+            item.key.toLowerCase().includes(q) ||
+            rolePermissionsText(item).toLowerCase().includes(q),
+        )
+      : lookups.roles;
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      if (sortBy === 'label') cmp = a.label.localeCompare(b.label);
+      else if (sortBy === 'key') cmp = a.key.localeCompare(b.key);
+      else if (sortBy === 'extra')
+        cmp = rolePermissionsText(a).localeCompare(rolePermissionsText(b));
+      else cmp = a.usageCount - b.usageCount;
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+  }, [lookups.roles, searchInput, sortBy, sortDir]);
 
   const requestDeleteStatus = (item: OrgStatusItem) => {
     if (item.key === 'open' || item.key === 'closed') {
@@ -243,130 +337,196 @@ export function LookupsSettingsPage({
       {notice && <div className="alert alert-success">{notice}</div>}
 
       <div className="card">
+        <div className="form-row" style={{ marginBottom: '1rem' }}>
+          <label className="search-field">
+            Search
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder={
+                activeTab === 'statuses'
+                  ? 'Search status label or key...'
+                  : activeTab === 'priorities'
+                    ? 'Search priority label or key...'
+                    : 'Search role label, key, or permission...'
+              }
+            />
+          </label>
+        </div>
+
         {loading ? (
           <p className="muted">Loading...</p>
         ) : activeTab === 'statuses' ? (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Label</th>
-                <th>Key</th>
-                <th>Closed?</th>
-                <th>Usage</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lookups.statuses.map((item) => (
-                <tr key={item.key}>
-                  <td>
-                    <span className="badge">{item.label}</span>
-                  </td>
-                  <td className="muted">{item.key}</td>
-                  <td>{item.isClosed ? 'Yes' : 'No'}</td>
-                  <td>
-                    <span className={item.usageCount > 0 ? 'badge badge-amber' : 'muted'}>
-                      {formatUsage(item.usagePlaces)}
-                    </span>
-                  </td>
-                  <td>
-                    <div style={{ display: 'flex', gap: '0.4rem' }}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={() => onEdit('statuses', item.key)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={() => requestDeleteStatus(item)}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </td>
+          visibleStatuses.length === 0 ? (
+            <p className="muted">No statuses match your search.</p>
+          ) : (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>
+                    <button type="button" className="sort-btn" onClick={() => toggleSort('label')}>
+                      Label <span className="sort-icon">{sortIndicator('label')}</span>
+                    </button>
+                  </th>
+                  <th>
+                    <button type="button" className="sort-btn" onClick={() => toggleSort('key')}>
+                      Key <span className="sort-icon">{sortIndicator('key')}</span>
+                    </button>
+                  </th>
+                  <th>
+                    <button type="button" className="sort-btn" onClick={() => toggleSort('extra')}>
+                      Closed? <span className="sort-icon">{sortIndicator('extra')}</span>
+                    </button>
+                  </th>
+                  <th>
+                    <button type="button" className="sort-btn" onClick={() => toggleSort('usage')}>
+                      Usage <span className="sort-icon">{sortIndicator('usage')}</span>
+                    </button>
+                  </th>
+                  <th>Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {visibleStatuses.map((item) => (
+                  <tr key={item.key}>
+                    <td>
+                      <span className="badge">{item.label}</span>
+                    </td>
+                    <td className="muted">{item.key}</td>
+                    <td>{item.isClosed ? 'Yes' : 'No'}</td>
+                    <td>
+                      <span className={item.usageCount > 0 ? 'badge badge-amber' : 'muted'}>
+                        {formatUsage(item.usagePlaces)}
+                      </span>
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: '0.4rem' }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => onEdit('statuses', item.key)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => requestDeleteStatus(item)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )
         ) : activeTab === 'priorities' ? (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Label</th>
-                <th>Key</th>
-                <th>Order</th>
-                <th>Usage</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lookups.priorities.map((item) => (
-                <tr key={item.key}>
-                  <td>
-                    <span className="badge">{item.label}</span>
-                  </td>
-                  <td className="muted">{item.key}</td>
-                  <td>{item.sortOrder}</td>
-                  <td>
-                    <span className={item.usageCount > 0 ? 'badge badge-amber' : 'muted'}>
-                      {formatUsage(item.usagePlaces)}
-                    </span>
-                  </td>
-                  <td>
-                    <div style={{ display: 'flex', gap: '0.4rem' }}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={() => onEdit('priorities', item.key)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={() => requestDeletePriority(item)}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </td>
+          visiblePriorities.length === 0 ? (
+            <p className="muted">No priorities match your search.</p>
+          ) : (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>
+                    <button type="button" className="sort-btn" onClick={() => toggleSort('label')}>
+                      Label <span className="sort-icon">{sortIndicator('label')}</span>
+                    </button>
+                  </th>
+                  <th>
+                    <button type="button" className="sort-btn" onClick={() => toggleSort('key')}>
+                      Key <span className="sort-icon">{sortIndicator('key')}</span>
+                    </button>
+                  </th>
+                  <th>
+                    <button type="button" className="sort-btn" onClick={() => toggleSort('extra')}>
+                      Order <span className="sort-icon">{sortIndicator('extra')}</span>
+                    </button>
+                  </th>
+                  <th>
+                    <button type="button" className="sort-btn" onClick={() => toggleSort('usage')}>
+                      Usage <span className="sort-icon">{sortIndicator('usage')}</span>
+                    </button>
+                  </th>
+                  <th>Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {visiblePriorities.map((item) => (
+                  <tr key={item.key}>
+                    <td>
+                      <span className="badge">{item.label}</span>
+                    </td>
+                    <td className="muted">{item.key}</td>
+                    <td>{item.sortOrder}</td>
+                    <td>
+                      <span className={item.usageCount > 0 ? 'badge badge-amber' : 'muted'}>
+                        {formatUsage(item.usagePlaces)}
+                      </span>
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: '0.4rem' }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => onEdit('priorities', item.key)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => requestDeletePriority(item)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )
+        ) : visibleRoles.length === 0 ? (
+          <p className="muted">No roles match your search.</p>
         ) : (
           <table className="table">
             <thead>
               <tr>
-                <th>Label</th>
-                <th>Key</th>
-                <th>Permissions</th>
-                <th>Usage</th>
+                <th>
+                  <button type="button" className="sort-btn" onClick={() => toggleSort('label')}>
+                    Label <span className="sort-icon">{sortIndicator('label')}</span>
+                  </button>
+                </th>
+                <th>
+                  <button type="button" className="sort-btn" onClick={() => toggleSort('key')}>
+                    Key <span className="sort-icon">{sortIndicator('key')}</span>
+                  </button>
+                </th>
+                <th>
+                  <button type="button" className="sort-btn" onClick={() => toggleSort('extra')}>
+                    Permissions <span className="sort-icon">{sortIndicator('extra')}</span>
+                  </button>
+                </th>
+                <th>
+                  <button type="button" className="sort-btn" onClick={() => toggleSort('usage')}>
+                    Usage <span className="sort-icon">{sortIndicator('usage')}</span>
+                  </button>
+                </th>
                 <th>Action</th>
               </tr>
             </thead>
             <tbody>
-              {lookups.roles.map((item) => (
+              {visibleRoles.map((item) => (
                 <tr key={item.key}>
                   <td>
                     <strong>{item.label}</strong>
                   </td>
                   <td className="muted">{item.key}</td>
                   <td className="muted" style={{ fontSize: '0.85rem' }}>
-                    {[
-                      item.canCreateTickets ? 'Create/comment' : null,
-                      item.canUpdateAnyTicket
-                        ? 'Edit any ticket'
-                        : item.canUpdateAssignedTicket
-                          ? 'Edit own/unassigned'
-                          : null,
-                      item.canManageMembers ? 'Admin' : null,
-                    ]
-                      .filter(Boolean)
-                      .join(', ') || 'View only'}
+                    {rolePermissionsText(item)}
                   </td>
                   <td>
                     <span className={item.usageCount > 0 ? 'badge badge-amber' : 'muted'}>
