@@ -3,6 +3,7 @@ import { AppError } from '../errors.js';
 import { publishEvent } from '../events/events.js';
 import { canBeAssignee, canCreateTicket, canUpdateTicket } from '../permissions.js';
 import type { Queryable } from '../repositories/orgs.repo.js';
+import { getOrgSettings } from '../repositories/settings.repo.js';
 import { recordTicketHistory } from '../repositories/ticketHistory.repo.js';
 import {
   createTicket as createTicketRepo,
@@ -107,7 +108,12 @@ export function createTicketsService(pool: pg.Pool, slaMinutes: number): Tickets
           await assertValidAssignee(actor.orgId, assigneeId, client);
         }
 
-        const slaDueAt = computeSlaOnCreate(input.priority, new Date(), slaMinutes);
+        const orgSettings = await getOrgSettings(actor.orgId, slaMinutes, client);
+        const slaDueAt = computeSlaOnCreate(
+          input.priority,
+          new Date(),
+          orgSettings.firstResponseSlaMinutes,
+        );
         const ticket = await createTicketRepo(
           actor.orgId,
           {
@@ -187,6 +193,7 @@ export function createTicketsService(pool: pg.Pool, slaMinutes: number): Tickets
           await assertValidAssignee(actor.orgId, nextAssigneeId, client);
         }
 
+        const orgSettings = await getOrgSettings(actor.orgId, slaMinutes, client);
         const slaDueAt = computeSlaOnUpdate({
           currentStatus: existing.status,
           currentPriority: existing.priority,
@@ -194,7 +201,7 @@ export function createTicketsService(pool: pg.Pool, slaMinutes: number): Tickets
           nextStatus,
           nextPriority,
           now: new Date(),
-          slaMinutes,
+          slaMinutes: orgSettings.firstResponseSlaMinutes,
         });
 
         const updated = await updateOpenTicket(

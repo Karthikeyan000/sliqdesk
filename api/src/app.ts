@@ -7,6 +7,7 @@ import { createAuthRouter, type AuthRouterOptions } from './routes/auth.routes.j
 import { createDashboardRouter, type DashboardRouterOptions } from './routes/dashboard.routes.js';
 import { createEventsRouter, type EventsRouterOptions } from './routes/events.routes.js';
 import { createMembersRouter, type MembersRouterOptions } from './routes/members.routes.js';
+import { createSettingsRouter, type SettingsRouterOptions } from './routes/settings.routes.js';
 import { createTicketsRouter, type TicketsRouterOptions } from './routes/tickets.routes.js';
 
 export interface AppDependencies {
@@ -18,6 +19,7 @@ export interface AppDependencies {
   tickets?: TicketsRouterOptions;
   events?: EventsRouterOptions;
   dashboard?: DashboardRouterOptions;
+  settings?: SettingsRouterOptions;
 }
 
 export function createApp(deps: AppDependencies): Express {
@@ -79,6 +81,10 @@ export function createApp(deps: AppDependencies): Express {
 
   if (deps.dashboard) {
     app.use('/api/dashboard', createDashboardRouter(deps.dashboard));
+  }
+
+  if (deps.settings) {
+    app.use('/api/settings', createSettingsRouter(deps.settings));
   }
 
   app.use(notFoundHandler);
