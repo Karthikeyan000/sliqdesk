@@ -3,23 +3,37 @@ import { api } from './api';
 import { CollapseIcon, MembersIcon, SdLogo, TicketsIcon } from './components/Icons';
 import { ProfileMenu } from './components/ProfileMenu';
 import { AuthPage } from './pages/AuthPage';
+import { MemberDetailPage } from './pages/MemberDetailPage';
 import { MembersPage } from './pages/MembersPage';
+import { NewMemberPage } from './pages/NewMemberPage';
+import { NewTicketPage } from './pages/NewTicketPage';
 import { TicketDetailPage } from './pages/TicketDetailPage';
 import { TicketsPage } from './pages/TicketsPage';
 import { canManageMembers } from './permissions';
+import { navigateTo, parseRoute, routeToPath, type AppRoute } from './router';
 import type { SseEventPayload, User } from './types';
 import { useEventStream } from './useEventStream';
-
-type View = { page: 'tickets' } | { page: 'ticket'; ticketId: string } | { page: 'members' };
 
 export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
-  const [view, setView] = useState<View>({ page: 'tickets' });
+  const [route, setRoute] = useState<AppRoute>(() => parseRoute(window.location.pathname));
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [ticketRefreshTick, setTicketRefreshTick] = useState(0);
   const [memberRefreshTick, setMemberRefreshTick] = useState(0);
   const [slaNotice, setSlaNotice] = useState<{ ticketId: string } | null>(null);
+
+  useEffect(() => {
+    const syncRoute = () => {
+      setRoute(parseRoute(window.location.pathname));
+    };
+    window.addEventListener('popstate', syncRoute);
+    return () => window.removeEventListener('popstate', syncRoute);
+  }, []);
+
+  const go = useCallback((next: AppRoute, replace = false) => {
+    navigateTo(routeToPath(next), replace);
+  }, []);
 
   const loadMe = useCallback(async () => {
     try {
@@ -35,6 +49,17 @@ export function App() {
   useEffect(() => {
     void loadMe();
   }, [loadMe]);
+
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+    const isMembersRoute =
+      route.page === 'members' || route.page === 'member-new' || route.page === 'member-detail';
+    if (isMembersRoute && !canManageMembers(user.role)) {
+      go({ page: 'tickets' }, true);
+    }
+  }, [user, route.page, go]);
 
   const handleEvent = useCallback(
     (event: SseEventPayload) => {
@@ -77,8 +102,8 @@ export function App() {
       await api.logout();
     } finally {
       setUser(null);
-      setView({ page: 'tickets' });
       setSlaNotice(null);
+      go({ page: 'tickets' }, true);
     }
   };
 
@@ -95,11 +120,18 @@ export function App() {
       <AuthPage
         onAuthenticated={(authenticatedUser) => {
           setUser(authenticatedUser);
-          setView({ page: 'tickets' });
+          if (window.location.pathname === '/') {
+            go({ page: 'tickets' }, true);
+          }
         }}
       />
     );
   }
+
+  const isTicketsNavActive =
+    route.page === 'tickets' || route.page === 'ticket-new' || route.page === 'ticket-detail';
+  const isMembersNavActive =
+    route.page === 'members' || route.page === 'member-new' || route.page === 'member-detail';
 
   return (
     <div className="app-shell">
@@ -112,7 +144,7 @@ export function App() {
             type="button"
             className="sidebar-brand"
             title="SliqDesk"
-            onClick={() => setView({ page: 'tickets' })}
+            onClick={() => go({ page: 'tickets' })}
           >
             <SdLogo size={32} />
             {!sidebarCollapsed && (
@@ -135,9 +167,9 @@ export function App() {
         <nav className="sidebar-nav">
           <button
             type="button"
-            className={`sidebar-item ${view.page === 'tickets' || view.page === 'ticket' ? 'active' : ''}`}
+            className={`sidebar-item ${isTicketsNavActive ? 'active' : ''}`}
             title="Tickets"
-            onClick={() => setView({ page: 'tickets' })}
+            onClick={() => go({ page: 'tickets' })}
           >
             <span className="sidebar-icon">
               <TicketsIcon />
@@ -148,9 +180,9 @@ export function App() {
           {canManageMembers(user.role) && (
             <button
               type="button"
-              className={`sidebar-item ${view.page === 'members' ? 'active' : ''}`}
+              className={`sidebar-item ${isMembersNavActive ? 'active' : ''}`}
               title="Members"
-              onClick={() => setView({ page: 'members' })}
+              onClick={() => go({ page: 'members' })}
             >
               <span className="sidebar-icon">
                 <MembersIcon />
@@ -178,7 +210,7 @@ export function App() {
                   type="button"
                   className="btn btn-accent"
                   onClick={() => {
-                    setView({ page: 'ticket', ticketId: slaNotice.ticketId });
+                    go({ page: 'ticket-detail', ticketId: slaNotice.ticketId });
                     setSlaNotice(null);
                   }}
                 >
@@ -195,25 +227,54 @@ export function App() {
             </div>
           )}
 
-          {view.page === 'tickets' && (
+          {route.page === 'tickets' && (
             <TicketsPage
               user={user}
               refreshTick={ticketRefreshTick}
-              onSelectTicket={(ticketId) => setView({ page: 'ticket', ticketId })}
+              onNewTicket={() => go({ page: 'ticket-new' })}
+              onSelectTicket={(ticketId) => go({ page: 'ticket-detail', ticketId })}
             />
           )}
 
-          {view.page === 'ticket' && (
+          {route.page === 'ticket-new' && (
+            <NewTicketPage
+              user={user}
+              onCancel={() => go({ page: 'tickets' })}
+              onCreated={(ticketId) => go({ page: 'ticket-detail', ticketId })}
+            />
+          )}
+
+          {route.page === 'ticket-detail' && (
             <TicketDetailPage
               user={user}
-              ticketId={view.ticketId}
+              ticketId={route.ticketId}
               refreshTick={ticketRefreshTick}
-              onBack={() => setView({ page: 'tickets' })}
+              onBack={() => go({ page: 'tickets' })}
             />
           )}
 
-          {view.page === 'members' && canManageMembers(user.role) && (
-            <MembersPage refreshTick={memberRefreshTick} />
+          {route.page === 'members' && canManageMembers(user.role) && (
+            <MembersPage
+              refreshTick={memberRefreshTick}
+              onNewMember={() => go({ page: 'member-new' })}
+              onSelectMember={(memberId) => go({ page: 'member-detail', memberId })}
+            />
+          )}
+
+          {route.page === 'member-new' && canManageMembers(user.role) && (
+            <NewMemberPage
+              onCancel={() => go({ page: 'members' })}
+              onCreated={(memberId) => go({ page: 'member-detail', memberId })}
+            />
+          )}
+
+          {route.page === 'member-detail' && canManageMembers(user.role) && (
+            <MemberDetailPage
+              memberId={route.memberId}
+              refreshTick={memberRefreshTick}
+              onBack={() => go({ page: 'members' })}
+              onRemoved={() => go({ page: 'members' })}
+            />
           )}
         </main>
       </div>

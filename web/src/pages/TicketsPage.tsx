@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { canCreateTicket } from '../permissions';
 import type { PaginationMeta, Ticket, TicketPriority, TicketStatus, User } from '../types';
@@ -6,10 +6,11 @@ import type { PaginationMeta, Ticket, TicketPriority, TicketStatus, User } from 
 interface TicketsPageProps {
   user: User;
   refreshTick: number;
+  onNewTicket: () => void;
   onSelectTicket: (ticketId: string) => void;
 }
 
-export function TicketsPage({ user, refreshTick, onSelectTicket }: TicketsPageProps) {
+export function TicketsPage({ user, refreshTick, onNewTicket, onSelectTicket }: TicketsPageProps) {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
     page: 1,
@@ -23,12 +24,6 @@ export function TicketsPage({ user, refreshTick, onSelectTicket }: TicketsPagePr
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  const [showCreate, setShowCreate] = useState(false);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [priority, setPriority] = useState<TicketPriority>('medium');
-  const [creating, setCreating] = useState(false);
 
   const loadTickets = useCallback(async () => {
     setError(null);
@@ -53,82 +48,18 @@ export function TicketsPage({ user, refreshTick, onSelectTicket }: TicketsPagePr
     void loadTickets();
   }, [loadTickets, refreshTick]);
 
-  const handleCreate = async (evt: FormEvent) => {
-    evt.preventDefault();
-    setError(null);
-    setCreating(true);
-    try {
-      const result = await api.createTicket({ title, description, priority });
-      setTitle('');
-      setDescription('');
-      setPriority('medium');
-      setShowCreate(false);
-      onSelectTicket(result.ticket.id);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to create ticket');
-    } finally {
-      setCreating(false);
-    }
-  };
-
   return (
     <section>
       <div className="section-header">
         <h2>Tickets</h2>
         {canCreateTicket(user.role) && (
-          <button
-            type="button"
-            className="btn btn-accent"
-            onClick={() => setShowCreate((prev) => !prev)}
-          >
-            {showCreate ? 'Cancel' : 'New ticket'}
+          <button type="button" className="btn btn-accent" onClick={onNewTicket}>
+            New ticket
           </button>
         )}
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
-
-      {showCreate && canCreateTicket(user.role) && (
-        <div className="card">
-          <form className="form-grid" onSubmit={(e) => void handleCreate(e)}>
-            <label>
-              Title
-              <input
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Brief summary of the issue"
-              />
-            </label>
-            <label>
-              Description
-              <textarea
-                required
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Describe what happened and how to reproduce it"
-              />
-            </label>
-            <div className="form-row">
-              <label>
-                Priority
-                <select
-                  value={priority}
-                  onChange={(e) => setPriority(e.target.value as TicketPriority)}
-                >
-                  <option value="low">low</option>
-                  <option value="medium">medium</option>
-                  <option value="high">high</option>
-                  <option value="urgent">urgent</option>
-                </select>
-              </label>
-              <button className="btn" type="submit" disabled={creating}>
-                {creating ? 'Creating...' : 'Create ticket'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
 
       <div className="card">
         <div className="form-row" style={{ marginBottom: '1rem' }}>
