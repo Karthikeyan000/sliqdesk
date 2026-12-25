@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
-import { CollapseIcon, DashboardIcon, MembersIcon, SdLogo, TicketsIcon } from './components/Icons';
+import { CollapseIcon, DashboardIcon, SdLogo, SettingsIcon, TicketsIcon } from './components/Icons';
 import { ProfileMenu } from './components/ProfileMenu';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -8,6 +8,8 @@ import { MemberDetailPage } from './pages/MemberDetailPage';
 import { MembersPage } from './pages/MembersPage';
 import { NewMemberPage } from './pages/NewMemberPage';
 import { NewTicketPage } from './pages/NewTicketPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { SlaSettingsPage } from './pages/SlaSettingsPage';
 import { TicketDetailPage } from './pages/TicketDetailPage';
 import { TicketsPage } from './pages/TicketsPage';
 import { canManageMembers } from './permissions';
@@ -55,10 +57,14 @@ export function App() {
     if (!user) {
       return;
     }
-    const isMembersRoute =
-      route.page === 'members' || route.page === 'member-new' || route.page === 'member-detail';
-    if (isMembersRoute && !canManageMembers(user.role)) {
-      go({ page: 'tickets' }, true);
+    const isAdminRoute =
+      route.page === 'members' ||
+      route.page === 'member-new' ||
+      route.page === 'member-detail' ||
+      route.page === 'settings' ||
+      route.page === 'settings-sla';
+    if (isAdminRoute && !canManageMembers(user.role)) {
+      go({ page: 'dashboard' }, true);
     }
   }, [user, route.page, go]);
 
@@ -132,8 +138,12 @@ export function App() {
   const isDashboardNavActive = route.page === 'dashboard';
   const isTicketsNavActive =
     route.page === 'tickets' || route.page === 'ticket-new' || route.page === 'ticket-detail';
-  const isMembersNavActive =
-    route.page === 'members' || route.page === 'member-new' || route.page === 'member-detail';
+  const isSettingsNavActive =
+    route.page === 'settings' ||
+    route.page === 'settings-sla' ||
+    route.page === 'members' ||
+    route.page === 'member-new' ||
+    route.page === 'member-detail';
 
   return (
     <div className="app-shell">
@@ -194,14 +204,14 @@ export function App() {
           {canManageMembers(user.role) && (
             <button
               type="button"
-              className={`sidebar-item ${isMembersNavActive ? 'active' : ''}`}
-              title="Members"
-              onClick={() => go({ page: 'members' })}
+              className={`sidebar-item ${isSettingsNavActive ? 'active' : ''}`}
+              title="Settings"
+              onClick={() => go({ page: 'settings' })}
             >
               <span className="sidebar-icon">
-                <MembersIcon />
+                <SettingsIcon />
               </span>
-              {!sidebarCollapsed && <span className="sidebar-label">Members</span>}
+              {!sidebarCollapsed && <span className="sidebar-label">Settings</span>}
             </button>
           )}
         </nav>
@@ -293,6 +303,17 @@ export function App() {
               onBack={() => go({ page: 'members' })}
               onRemoved={() => go({ page: 'members' })}
             />
+          )}
+
+          {route.page === 'settings' && canManageMembers(user.role) && (
+            <SettingsPage
+              onOpenMembers={() => go({ page: 'members' })}
+              onOpenSla={() => go({ page: 'settings-sla' })}
+            />
+          )}
+
+          {route.page === 'settings-sla' && canManageMembers(user.role) && (
+            <SlaSettingsPage onBack={() => go({ page: 'settings' })} />
           )}
         </main>
       </div>

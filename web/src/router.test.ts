@@ -18,6 +18,10 @@ describe('router', () => {
       page: 'member-detail',
       memberId: 'user-456',
     });
+    expect(parseRoute('/settings')).toEqual({ page: 'settings' });
+    expect(routeToPath({ page: 'settings' })).toBe('/settings');
+    expect(parseRoute('/settings/sla')).toEqual({ page: 'settings-sla' });
+    expect(routeToPath({ page: 'settings-sla' })).toBe('/settings/sla');
   });
 
   it('falls back to dashboard for unknown paths and formats paths consistently', () => {

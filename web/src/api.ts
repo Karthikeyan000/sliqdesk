@@ -1,6 +1,7 @@
 import type {
   CommentItem,
   DashboardData,
+  OrgSettings,
   PaginationMeta,
   Role,
   Ticket,
@@ -159,5 +160,14 @@ export const api = {
     if (query.month) params.set('month', String(query.month));
     if (query.assigneeId) params.set('assigneeId', query.assigneeId);
     return request(`/api/dashboard?${params.toString()}`);
+  },
+  getSettings(): Promise<{ settings: OrgSettings }> {
+    return request('/api/settings');
+  },
+  updateSettings(input: {
+    firstResponseSlaMinutes: number;
+    resolutionSlaMinutes: number;
+  }): Promise<{ settings: OrgSettings }> {
+    return request('/api/settings', { method: 'PATCH', body: JSON.stringify(input) });
   },
 };

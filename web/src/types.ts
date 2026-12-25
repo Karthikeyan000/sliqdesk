@@ -90,6 +90,13 @@ export interface AssigneeMetric {
   breached: number;
 }
 
+export interface OrgSettings {
+  orgId: string;
+  firstResponseSlaMinutes: number;
+  resolutionSlaMinutes: number;
+  updatedAt: string;
+}
+
 export interface DashboardData {
   year: number;
   month: number | null;

@@ -5,13 +5,19 @@ export type AppRoute =
   | { page: 'ticket-detail'; ticketId: string }
   | { page: 'members' }
   | { page: 'member-new' }
-  | { page: 'member-detail'; memberId: string };
+  | { page: 'member-detail'; memberId: string }
+  | { page: 'settings' }
+  | { page: 'settings-sla' };
 
 export function parseRoute(pathname: string): AppRoute {
   const cleaned = pathname.replace(/\/+$/, '') || '/';
   const parts = cleaned.split('/').filter(Boolean);
 
   if (parts.length === 0 || (parts.length === 1 && parts[0] === 'dashboard')) {
+    if (parts.length === 1 && parts[0] === 'settings') {
+      return { page: 'settings' };
+    }
+
     return { page: 'dashboard' };
   }
 
@@ -40,6 +46,15 @@ export function parseRoute(pathname: string): AppRoute {
     }
   }
 
+  if (parts[0] === 'settings') {
+    if (parts.length === 1) {
+      return { page: 'settings' };
+    }
+    if (parts.length === 2 && parts[1] === 'sla') {
+      return { page: 'settings-sla' };
+    }
+  }
+
   return { page: 'dashboard' };
 }
 
@@ -59,6 +74,10 @@ export function routeToPath(route: AppRoute): string {
       return '/members/new';
     case 'member-detail':
       return `/members/${encodeURIComponent(route.memberId)}`;
+    case 'settings':
+      return '/settings';
+    case 'settings-sla':
+      return '/settings/sla';
   }
 }
 
