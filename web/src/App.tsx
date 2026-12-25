@@ -4,6 +4,7 @@ import { CollapseIcon, DashboardIcon, SdLogo, SettingsIcon, TicketsIcon } from '
 import { ProfileMenu } from './components/ProfileMenu';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { LookupsSettingsPage } from './pages/LookupsSettingsPage';
 import { MemberDetailPage } from './pages/MemberDetailPage';
 import { MembersPage } from './pages/MembersPage';
 import { NewMemberPage } from './pages/NewMemberPage';
@@ -62,7 +63,8 @@ export function App() {
       route.page === 'member-new' ||
       route.page === 'member-detail' ||
       route.page === 'settings' ||
-      route.page === 'settings-sla';
+      route.page === 'settings-sla' ||
+      route.page === 'settings-lookups';
     if (isAdminRoute && !canManageMembers(user.role)) {
       go({ page: 'dashboard' }, true);
     }
@@ -141,6 +143,7 @@ export function App() {
   const isSettingsNavActive =
     route.page === 'settings' ||
     route.page === 'settings-sla' ||
+    route.page === 'settings-lookups' ||
     route.page === 'members' ||
     route.page === 'member-new' ||
     route.page === 'member-detail';
@@ -309,11 +312,16 @@ export function App() {
             <SettingsPage
               onOpenMembers={() => go({ page: 'members' })}
               onOpenSla={() => go({ page: 'settings-sla' })}
+              onOpenLookups={() => go({ page: 'settings-lookups' })}
             />
           )}
 
           {route.page === 'settings-sla' && canManageMembers(user.role) && (
             <SlaSettingsPage onBack={() => go({ page: 'settings' })} />
+          )}
+
+          {route.page === 'settings-lookups' && canManageMembers(user.role) && (
+            <LookupsSettingsPage onBack={() => go({ page: 'settings' })} />
           )}
         </main>
       </div>

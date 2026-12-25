@@ -37,5 +37,6 @@ export function allowedNextStatuses(current: TicketStatus): TicketStatus[] {
   if (current === 'closed') {
     return ['closed'];
   }
-  return [current, ...ALLOWED_TRANSITIONS[current]];
+  const next = ALLOWED_TRANSITIONS[current] ?? [];
+  return [current, ...next];
 }

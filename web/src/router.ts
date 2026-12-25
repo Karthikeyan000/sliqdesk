@@ -7,7 +7,8 @@ export type AppRoute =
   | { page: 'member-new' }
   | { page: 'member-detail'; memberId: string }
   | { page: 'settings' }
-  | { page: 'settings-sla' };
+  | { page: 'settings-sla' }
+  | { page: 'settings-lookups' };
 
 export function parseRoute(pathname: string): AppRoute {
   const cleaned = pathname.replace(/\/+$/, '') || '/';
@@ -53,6 +54,9 @@ export function parseRoute(pathname: string): AppRoute {
     if (parts.length === 2 && parts[1] === 'sla') {
       return { page: 'settings-sla' };
     }
+    if (parts.length === 2 && parts[1] === 'lookups') {
+      return { page: 'settings-lookups' };
+    }
   }
 
   return { page: 'dashboard' };
@@ -78,6 +82,8 @@ export function routeToPath(route: AppRoute): string {
       return '/settings';
     case 'settings-sla':
       return '/settings/sla';
+    case 'settings-lookups':
+      return '/settings/lookups';
   }
 }
 

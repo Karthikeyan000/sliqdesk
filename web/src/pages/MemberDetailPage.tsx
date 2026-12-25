@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
 import type { Role, User } from '../types';
+import { useLookups } from '../useLookups';
 
 interface MemberDetailPageProps {
   memberId: string;
@@ -18,6 +19,7 @@ export function MemberDetailPage({
   onBack,
   onRemoved,
 }: MemberDetailPageProps) {
+  const lookups = useLookups();
   const [member, setMember] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -111,9 +113,11 @@ export function MemberDetailPage({
                     }
                   }}
                 >
-                  <option value="admin">admin</option>
-                  <option value="agent">agent</option>
-                  <option value="viewer">viewer</option>
+                  {lookups.roles.map((r) => (
+                    <option key={r.key} value={r.key}>
+                      {r.label}
+                    </option>
+                  ))}
                 </select>
               </label>
               <button

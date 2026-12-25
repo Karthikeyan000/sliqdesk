@@ -1,11 +1,12 @@
-import { MembersIcon, SettingsIcon } from '../components/Icons';
+import { MembersIcon, SettingsIcon, TicketsIcon } from '../components/Icons';
 
 interface SettingsPageProps {
   onOpenMembers: () => void;
   onOpenSla: () => void;
+  onOpenLookups: () => void;
 }
 
-export function SettingsPage({ onOpenMembers, onOpenSla }: SettingsPageProps) {
+export function SettingsPage({ onOpenMembers, onOpenSla, onOpenLookups }: SettingsPageProps) {
   return (
     <section>
       <div className="section-header">
@@ -30,6 +31,16 @@ export function SettingsPage({ onOpenMembers, onOpenSla }: SettingsPageProps) {
           <span className="settings-card-title">SLA Configuration</span>
           <span className="settings-card-desc">
             Set First Response and Resolution SLA targets for high/urgent tickets.
+          </span>
+        </button>
+
+        <button type="button" className="settings-card" onClick={onOpenLookups}>
+          <span className="settings-card-icon">
+            <TicketsIcon size={24} />
+          </span>
+          <span className="settings-card-title">Statuses, Priorities &amp; Roles</span>
+          <span className="settings-card-desc">
+            Configure custom workflow values and permissions. Deleting values in use is blocked.
           </span>
         </button>
       </div>
