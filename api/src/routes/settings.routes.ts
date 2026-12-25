@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
+import { slaSettingsCacheKey, type CacheClient } from '../cache/redis.js';
 import { AppError } from '../errors.js';
 import { createRequireAuth, getAuthContext } from '../middleware/auth.js';
 import { requirePermission } from '../middleware/authorize.js';
@@ -43,6 +44,7 @@ const historyQuerySchema = z.object({
 
 export interface SettingsRouterOptions {
   authService: AuthService;
+  cache?: CacheClient;
   getPolicies: (orgId: string) => Promise<OrgSlaPolicy[]>;
   updatePolicy: (
     orgId: string,
@@ -97,11 +99,22 @@ export function createSettingsRouter(options: SettingsRouterOptions): Router {
   router.get('/', async (req, res, next) => {
     try {
       const auth = getAuthContext(req);
+      const cacheKey = slaSettingsCacheKey(auth.orgId);
+      const cached = await options.cache?.getJson<{
+        policies: OrgSlaPolicy[];
+        clockStop: OrgClockStopConfig;
+      }>(cacheKey);
+      if (cached) {
+        res.json(cached);
+        return;
+      }
       const [policies, clockStop] = await Promise.all([
         options.getPolicies(auth.orgId),
         options.getClockStop(auth.orgId),
       ]);
-      res.json({ policies, clockStop });
+      const payload = { policies, clockStop };
+      await options.cache?.setJson(cacheKey, payload);
+      res.json(payload);
     } catch (err) {
       next(err);
     }
@@ -120,6 +133,7 @@ export function createSettingsRouter(options: SettingsRouterOptions): Router {
         );
       }
       const clockStop = await options.updateClockStop(auth.orgId, auth.userId, parsed.data);
+      await options.cache?.del(slaSettingsCacheKey(auth.orgId));
       res.json({ clockStop });
     } catch (err) {
       next(err);
@@ -148,6 +162,7 @@ export function createSettingsRouter(options: SettingsRouterOptions): Router {
         parsedPriority.data,
         parsedBody.data,
       );
+      await options.cache?.del(slaSettingsCacheKey(auth.orgId));
       res.json({ policy });
     } catch (err) {
       next(err);

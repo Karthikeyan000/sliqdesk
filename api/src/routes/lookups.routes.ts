@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
+import { lookupsCacheKey, type CacheClient } from '../cache/redis.js';
 import { AppError } from '../errors.js';
 import { createRequireAuth, getAuthContext } from '../middleware/auth.js';
 import { requirePermission } from '../middleware/authorize.js';
@@ -91,6 +92,7 @@ function resolveKey(rawKey: string | undefined, label: string): string {
 export interface LookupsRouterOptions {
   authService: AuthService;
   pool: pg.Pool;
+  cache?: CacheClient;
 }
 
 export function createPublicLookupsRouter(options: LookupsRouterOptions): Router {
@@ -101,7 +103,14 @@ export function createPublicLookupsRouter(options: LookupsRouterOptions): Router
   router.get('/', async (req, res, next) => {
     try {
       const auth = getAuthContext(req);
+      const cacheKey = lookupsCacheKey(auth.orgId);
+      const cached = await options.cache?.getJson(cacheKey);
+      if (cached) {
+        res.json(cached);
+        return;
+      }
       const lookups = await getOrgLookups(auth.orgId, options.pool);
+      await options.cache?.setJson(cacheKey, lookups);
       res.json(lookups);
     } catch (err) {
       next(err);
@@ -174,6 +183,7 @@ export function createAdminLookupsRouter(options: LookupsRouterOptions): Router 
         },
         options.pool,
       );
+      await options.cache?.del(lookupsCacheKey(auth.orgId));
       res.status(201).json({ status });
     } catch (err) {
       next(err);
@@ -189,6 +199,7 @@ export function createAdminLookupsRouter(options: LookupsRouterOptions): Router 
       }
       const key = String(req.params.key ?? '');
       const status = await updateOrgStatus(auth.orgId, auth.userId, key, parsed.data, options.pool);
+      await options.cache?.del(lookupsCacheKey(auth.orgId));
       res.json({ status });
     } catch (err) {
       next(err);
@@ -200,6 +211,7 @@ export function createAdminLookupsRouter(options: LookupsRouterOptions): Router 
       const auth = getAuthContext(req);
       const key = String(req.params.key ?? '');
       await deleteOrgStatus(auth.orgId, auth.userId, key, options.pool);
+      await options.cache?.del(lookupsCacheKey(auth.orgId));
       res.status(204).send();
     } catch (err) {
       next(err);
@@ -230,6 +242,7 @@ export function createAdminLookupsRouter(options: LookupsRouterOptions): Router 
         },
         options.pool,
       );
+      await options.cache?.del(lookupsCacheKey(auth.orgId));
       res.status(201).json({ priority });
     } catch (err) {
       next(err);
@@ -256,6 +269,7 @@ export function createAdminLookupsRouter(options: LookupsRouterOptions): Router 
         parsed.data,
         options.pool,
       );
+      await options.cache?.del(lookupsCacheKey(auth.orgId));
       res.json({ priority });
     } catch (err) {
       next(err);
@@ -267,6 +281,7 @@ export function createAdminLookupsRouter(options: LookupsRouterOptions): Router 
       const auth = getAuthContext(req);
       const key = String(req.params.key ?? '');
       await deleteOrgPriority(auth.orgId, auth.userId, key, options.pool);
+      await options.cache?.del(lookupsCacheKey(auth.orgId));
       res.status(204).send();
     } catch (err) {
       next(err);
@@ -294,6 +309,7 @@ export function createAdminLookupsRouter(options: LookupsRouterOptions): Router 
         },
         options.pool,
       );
+      await options.cache?.del(lookupsCacheKey(auth.orgId));
       res.status(201).json({ role });
     } catch (err) {
       next(err);
@@ -309,6 +325,7 @@ export function createAdminLookupsRouter(options: LookupsRouterOptions): Router 
       }
       const key = String(req.params.key ?? '');
       const role = await updateOrgRole(auth.orgId, auth.userId, key, parsed.data, options.pool);
+      await options.cache?.del(lookupsCacheKey(auth.orgId));
       res.json({ role });
     } catch (err) {
       next(err);
@@ -320,6 +337,7 @@ export function createAdminLookupsRouter(options: LookupsRouterOptions): Router 
       const auth = getAuthContext(req);
       const key = String(req.params.key ?? '');
       await deleteOrgRole(auth.orgId, auth.userId, key, options.pool);
+      await options.cache?.del(lookupsCacheKey(auth.orgId));
       res.status(204).send();
     } catch (err) {
       next(err);

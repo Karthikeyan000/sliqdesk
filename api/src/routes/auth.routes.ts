@@ -1,6 +1,7 @@
 import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { SESSION_COOKIE_NAME } from '../auth/tokens.js';
+import type { CacheClient } from '../cache/redis.js';
 import { AppError } from '../errors.js';
 import { createRequireAuth, getAuthContext, getSessionCookie } from '../middleware/auth.js';
 import { createRateLimiter } from '../middleware/security.js';
@@ -21,6 +22,7 @@ const loginSchema = z.object({
 export interface AuthRouterOptions {
   authService: AuthService;
   cookieSecure: boolean;
+  cache?: CacheClient;
   loginRateLimitMax?: number;
   loginRateLimitWindowMs?: number;
 }
@@ -63,6 +65,8 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
   const authRateLimit = createRateLimiter({
     windowMs: options.loginRateLimitWindowMs ?? 15 * 60 * 1000,
     max: options.loginRateLimitMax ?? 20,
+    prefix: 'rl:auth',
+    cache: options.cache,
   });
 
   router.post('/signup', authRateLimit, async (req, res, next) => {
