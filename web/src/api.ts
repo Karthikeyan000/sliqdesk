@@ -1,5 +1,6 @@
 import type {
   CommentItem,
+  DashboardData,
   PaginationMeta,
   Role,
   Ticket,
@@ -147,5 +148,16 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ body }),
     });
+  },
+  getDashboard(query: {
+    year: number;
+    month?: number;
+    assigneeId?: string;
+  }): Promise<DashboardData> {
+    const params = new URLSearchParams();
+    params.set('year', String(query.year));
+    if (query.month) params.set('month', String(query.month));
+    if (query.assigneeId) params.set('assigneeId', query.assigneeId);
+    return request(`/api/dashboard?${params.toString()}`);
   },
 };

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
-import { CollapseIcon, MembersIcon, SdLogo, TicketsIcon } from './components/Icons';
+import { CollapseIcon, DashboardIcon, MembersIcon, SdLogo, TicketsIcon } from './components/Icons';
 import { ProfileMenu } from './components/ProfileMenu';
 import { AuthPage } from './pages/AuthPage';
+import { DashboardPage } from './pages/DashboardPage';
 import { MemberDetailPage } from './pages/MemberDetailPage';
 import { MembersPage } from './pages/MembersPage';
 import { NewMemberPage } from './pages/NewMemberPage';
@@ -103,7 +104,7 @@ export function App() {
     } finally {
       setUser(null);
       setSlaNotice(null);
-      go({ page: 'tickets' }, true);
+      go({ page: 'dashboard' }, true);
     }
   };
 
@@ -121,13 +122,14 @@ export function App() {
         onAuthenticated={(authenticatedUser) => {
           setUser(authenticatedUser);
           if (window.location.pathname === '/') {
-            go({ page: 'tickets' }, true);
+            go({ page: 'dashboard' }, true);
           }
         }}
       />
     );
   }
 
+  const isDashboardNavActive = route.page === 'dashboard';
   const isTicketsNavActive =
     route.page === 'tickets' || route.page === 'ticket-new' || route.page === 'ticket-detail';
   const isMembersNavActive =
@@ -165,6 +167,18 @@ export function App() {
         </div>
 
         <nav className="sidebar-nav">
+          <button
+            type="button"
+            className={`sidebar-item ${isDashboardNavActive ? 'active' : ''}`}
+            title="Dashboard"
+            onClick={() => go({ page: 'dashboard' })}
+          >
+            <span className="sidebar-icon">
+              <DashboardIcon />
+            </span>
+            {!sidebarCollapsed && <span className="sidebar-label">Dashboard</span>}
+          </button>
+
           <button
             type="button"
             className={`sidebar-item ${isTicketsNavActive ? 'active' : ''}`}
@@ -225,6 +239,10 @@ export function App() {
                 </button>
               </div>
             </div>
+          )}
+
+          {route.page === 'dashboard' && (
+            <DashboardPage user={user} refreshTick={ticketRefreshTick} />
           )}
 
           {route.page === 'tickets' && (

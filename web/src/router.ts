@@ -1,4 +1,5 @@
 export type AppRoute =
+  | { page: 'dashboard' }
   | { page: 'tickets' }
   | { page: 'ticket-new' }
   | { page: 'ticket-detail'; ticketId: string }
@@ -10,7 +11,11 @@ export function parseRoute(pathname: string): AppRoute {
   const cleaned = pathname.replace(/\/+$/, '') || '/';
   const parts = cleaned.split('/').filter(Boolean);
 
-  if (parts.length === 0 || (parts.length === 1 && parts[0] === 'tickets')) {
+  if (parts.length === 0 || (parts.length === 1 && parts[0] === 'dashboard')) {
+    return { page: 'dashboard' };
+  }
+
+  if (parts.length === 1 && parts[0] === 'tickets') {
     return { page: 'tickets' };
   }
 
@@ -35,11 +40,13 @@ export function parseRoute(pathname: string): AppRoute {
     }
   }
 
-  return { page: 'tickets' };
+  return { page: 'dashboard' };
 }
 
 export function routeToPath(route: AppRoute): string {
   switch (route.page) {
+    case 'dashboard':
+      return '/dashboard';
     case 'tickets':
       return '/tickets';
     case 'ticket-new':

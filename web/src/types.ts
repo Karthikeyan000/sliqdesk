@@ -72,3 +72,42 @@ export interface SseEventPayload {
   commentId?: string;
   userId?: string;
 }
+
+export interface MonthlyMetric {
+  month: number;
+  total: number;
+  resolved: number;
+  resolutionRate: number;
+}
+
+export interface AssigneeMetric {
+  assigneeId: string | null;
+  assigneeName: string;
+  total: number;
+  open: number;
+  closed: number;
+  withinSla: number;
+  breached: number;
+}
+
+export interface DashboardData {
+  year: number;
+  month: number | null;
+  assigneeId: string | null;
+  summary: {
+    totalTickets: number;
+    openTickets: number;
+    closedTickets: number;
+    assignedToMe: number;
+    openAssignedToMe: number;
+    closedByMe: number;
+  };
+  monthly: MonthlyMetric[];
+  sla: {
+    withinSla: number;
+    breached: number;
+    pending: number;
+    totalTracked: number;
+  };
+  assigneePerformance: AssigneeMetric[];
+}

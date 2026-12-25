@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { parseRoute, routeToPath } from './router';
 
 describe('router', () => {
-  it('parses all ticket routes', () => {
-    expect(parseRoute('/')).toEqual({ page: 'tickets' });
+  it('parses dashboard and ticket routes', () => {
+    expect(parseRoute('/')).toEqual({ page: 'dashboard' });
+    expect(parseRoute('/dashboard')).toEqual({ page: 'dashboard' });
     expect(parseRoute('/tickets')).toEqual({ page: 'tickets' });
     expect(parseRoute('/tickets/')).toEqual({ page: 'tickets' });
     expect(parseRoute('/tickets/new')).toEqual({ page: 'ticket-new' });
@@ -19,8 +20,9 @@ describe('router', () => {
     });
   });
 
-  it('falls back to tickets for unknown paths and formats paths consistently', () => {
-    expect(parseRoute('/does-not-exist')).toEqual({ page: 'tickets' });
+  it('falls back to dashboard for unknown paths and formats paths consistently', () => {
+    expect(parseRoute('/does-not-exist')).toEqual({ page: 'dashboard' });
+    expect(routeToPath({ page: 'dashboard' })).toBe('/dashboard');
     expect(routeToPath({ page: 'ticket-new' })).toBe('/tickets/new');
     expect(routeToPath({ page: 'ticket-detail', ticketId: 'abc-123' })).toBe('/tickets/abc-123');
     expect(routeToPath({ page: 'member-new' })).toBe('/members/new');
