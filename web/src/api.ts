@@ -63,6 +63,8 @@ export interface TicketFiltersQuery {
   priority?: TicketPriority;
   assigneeId?: string;
   search?: string;
+  sortBy?: 'createdAt' | 'title' | 'status' | 'priority' | 'assignee' | 'sla';
+  sortDir?: 'asc' | 'desc';
   page?: number;
   pageSize?: number;
 }
@@ -110,6 +112,8 @@ export const api = {
     if (query.priority) params.set('priority', query.priority);
     if (query.assigneeId) params.set('assigneeId', query.assigneeId);
     if (query.search) params.set('search', query.search);
+    if (query.sortBy) params.set('sortBy', query.sortBy);
+    if (query.sortDir) params.set('sortDir', query.sortDir);
     if (query.page) params.set('page', String(query.page));
     if (query.pageSize) params.set('pageSize', String(query.pageSize));
     const qs = params.toString();

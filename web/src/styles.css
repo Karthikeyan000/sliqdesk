@@ -713,6 +713,29 @@ tbody tr:last-child td {
   border-bottom: none;
 }
 
+.sort-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.sort-btn:hover {
+  color: var(--primary);
+}
+
+.sort-icon {
+  font-size: 0.72rem;
+  opacity: 0.75;
+}
+
 .ticket-link {
   background: none;
   border: none;

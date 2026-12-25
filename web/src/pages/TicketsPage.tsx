@@ -10,6 +10,8 @@ interface TicketsPageProps {
   onSelectTicket: (ticketId: string) => void;
 }
 
+type SortColumn = 'title' | 'status' | 'priority' | 'assignee' | 'sla';
+
 export function TicketsPage({ user, refreshTick, onNewTicket, onSelectTicket }: TicketsPageProps) {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
@@ -23,9 +25,26 @@ export function TicketsPage({ user, refreshTick, onNewTicket, onSelectTicket }: 
   const [assigneeFilter, setAssigneeFilter] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<SortColumn | 'createdAt'>('createdAt');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const toggleSort = (col: SortColumn) => {
+    if (sortBy === col) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(col);
+      setSortDir('asc');
+    }
+    setPage(1);
+  };
+
+  const sortIndicator = (col: SortColumn): string => {
+    if (sortBy !== col) return '↕';
+    return sortDir === 'asc' ? '↑' : '↓';
+  };
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -43,6 +62,8 @@ export function TicketsPage({ user, refreshTick, onNewTicket, onSelectTicket }: 
         priority: priorityFilter || undefined,
         assigneeId: assigneeFilter || undefined,
         search: searchQuery || undefined,
+        sortBy,
+        sortDir,
         page,
         pageSize: 10,
       });
@@ -53,7 +74,7 @@ export function TicketsPage({ user, refreshTick, onNewTicket, onSelectTicket }: 
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, priorityFilter, assigneeFilter, searchQuery, page]);
+  }, [statusFilter, priorityFilter, assigneeFilter, searchQuery, sortBy, sortDir, page]);
 
   useEffect(() => {
     void loadTickets();
@@ -142,11 +163,31 @@ export function TicketsPage({ user, refreshTick, onNewTicket, onSelectTicket }: 
           <table>
             <thead>
               <tr>
-                <th>Title</th>
-                <th>Status</th>
-                <th>Priority</th>
-                <th>Assignee</th>
-                <th>SLA</th>
+                <th>
+                  <button type="button" className="sort-btn" onClick={() => toggleSort('title')}>
+                    Title <span className="sort-icon">{sortIndicator('title')}</span>
+                  </button>
+                </th>
+                <th>
+                  <button type="button" className="sort-btn" onClick={() => toggleSort('status')}>
+                    Status <span className="sort-icon">{sortIndicator('status')}</span>
+                  </button>
+                </th>
+                <th>
+                  <button type="button" className="sort-btn" onClick={() => toggleSort('priority')}>
+                    Priority <span className="sort-icon">{sortIndicator('priority')}</span>
+                  </button>
+                </th>
+                <th>
+                  <button type="button" className="sort-btn" onClick={() => toggleSort('assignee')}>
+                    Assignee <span className="sort-icon">{sortIndicator('assignee')}</span>
+                  </button>
+                </th>
+                <th>
+                  <button type="button" className="sort-btn" onClick={() => toggleSort('sla')}>
+                    SLA <span className="sort-icon">{sortIndicator('sla')}</span>
+                  </button>
+                </th>
               </tr>
             </thead>
             <tbody>

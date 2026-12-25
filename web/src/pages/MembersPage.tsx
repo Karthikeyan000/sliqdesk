@@ -12,16 +12,34 @@ interface MembersPageProps {
 type PendingAction =
   { kind: 'remove'; member: User } | { kind: 'role'; member: User; nextRole: Role } | null;
 
+type MemberSortCol = 'name' | 'email' | 'role';
+
 export function MembersPage({ refreshTick, onNewMember, onSelectMember }: MembersPageProps) {
   const [members, setMembers] = useState<User[]>([]);
   const [searchInput, setSearchInput] = useState('');
+  const [sortBy, setSortBy] = useState<MemberSortCol>('name');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingAction>(null);
 
+  const toggleSort = (col: MemberSortCol) => {
+    if (sortBy === col) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(col);
+      setSortDir('asc');
+    }
+  };
+
+  const sortIndicator = (col: MemberSortCol): string => {
+    if (sortBy !== col) return '↕';
+    return sortDir === 'asc' ? '↑' : '↓';
+  };
+
   const normalizedSearch = searchInput.trim().toLowerCase();
-  const visibleMembers = normalizedSearch
+  const filteredMembers = normalizedSearch
     ? members.filter(
         (m) =>
           m.name.toLowerCase().includes(normalizedSearch) ||
@@ -29,6 +47,11 @@ export function MembersPage({ refreshTick, onNewMember, onSelectMember }: Member
           m.role.toLowerCase().includes(normalizedSearch),
       )
     : members;
+
+  const visibleMembers = [...filteredMembers].sort((a, b) => {
+    const cmp = a[sortBy].localeCompare(b[sortBy], undefined, { sensitivity: 'base' });
+    return sortDir === 'asc' ? cmp : -cmp;
+  });
 
   const loadMembers = useCallback(async () => {
     setError(null);
@@ -104,9 +127,21 @@ export function MembersPage({ refreshTick, onNewMember, onSelectMember }: Member
           <table>
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Role</th>
+                <th>
+                  <button type="button" className="sort-btn" onClick={() => toggleSort('name')}>
+                    Name <span className="sort-icon">{sortIndicator('name')}</span>
+                  </button>
+                </th>
+                <th>
+                  <button type="button" className="sort-btn" onClick={() => toggleSort('email')}>
+                    Email <span className="sort-icon">{sortIndicator('email')}</span>
+                  </button>
+                </th>
+                <th>
+                  <button type="button" className="sort-btn" onClick={() => toggleSort('role')}>
+                    Role <span className="sort-icon">{sortIndicator('role')}</span>
+                  </button>
+                </th>
                 <th>Actions</th>
               </tr>
             </thead>

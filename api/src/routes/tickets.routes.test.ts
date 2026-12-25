@@ -245,13 +245,20 @@ describe('tickets and comments routes', () => {
 
     const okRes = await request(app)
       .get(
-        '/api/tickets?status=open&priority=high&assigneeId=unassigned&search=login&page=2&pageSize=10',
+        '/api/tickets?status=open&priority=high&assigneeId=unassigned&search=login&sortBy=priority&sortDir=desc&page=2&pageSize=10',
       )
       .set('Cookie', cookie);
     expect(okRes.status).toBe(200);
     expect(ticketsService.listTickets).toHaveBeenCalledWith(
       ORG_A,
-      { status: 'open', priority: 'high', assigneeId: 'unassigned', search: 'login' },
+      {
+        status: 'open',
+        priority: 'high',
+        assigneeId: 'unassigned',
+        search: 'login',
+        sortBy: 'priority',
+        sortDir: 'desc',
+      },
       { page: 2, pageSize: 10 },
     );
 

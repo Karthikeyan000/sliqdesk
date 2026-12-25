@@ -47,12 +47,27 @@ const TICKET_SELECT_WITH_NAMES = `
   LEFT JOIN users a ON a.org_id = t.org_id AND a.id = t.assignee_id
 `;
 
+export type TicketSortBy = 'createdAt' | 'title' | 'status' | 'priority' | 'assignee' | 'sla';
+export type SortDirection = 'asc' | 'desc';
+
 export interface TicketFilters {
   status?: TicketStatus;
   priority?: TicketPriority;
   assigneeId?: string | 'unassigned';
   search?: string;
+  sortBy?: TicketSortBy;
+  sortDir?: SortDirection;
 }
+
+const SORT_EXPRESSIONS: Record<TicketSortBy, string> = {
+  createdAt: 't.created_at',
+  title: 'lower(t.title)',
+  status: 't.status',
+  priority:
+    "CASE t.priority WHEN 'low' THEN 1 WHEN 'medium' THEN 2 WHEN 'high' THEN 3 WHEN 'urgent' THEN 4 END",
+  assignee: "lower(coalesce(a.name, ''))",
+  sla: 'coalesce(t.overdue_at, t.sla_due_at)',
+};
 
 export interface PaginationInput {
   page: number;
@@ -104,13 +119,22 @@ export async function listTickets(
   );
   const total = Number(countResult.rows[0]?.count ?? '0');
 
+  const sortBy: TicketSortBy = filters.sortBy ?? 'createdAt';
+  const sortDir: SortDirection = filters.sortDir ?? 'desc';
+  const sortExpr = SORT_EXPRESSIONS[sortBy];
+  const sqlDir = sortDir === 'asc' ? 'ASC' : 'DESC';
+  const orderBy =
+    sortBy === 'sla'
+      ? `${sortExpr} ${sqlDir} NULLS LAST, t.id DESC`
+      : `${sortExpr} ${sqlDir}, t.id DESC`;
+
   const offset = (pagination.page - 1) * pagination.pageSize;
   const pageParams = [...params, pagination.pageSize, offset];
 
   const result = await db.query<RawTicketRow>(
     `${TICKET_SELECT_WITH_NAMES}
      WHERE ${whereClause}
-     ORDER BY t.created_at DESC, t.id DESC
+     ORDER BY ${orderBy}
      LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
     pageParams,
   );

@@ -17,6 +17,8 @@ const listTicketsQuerySchema = z.object({
   priority: prioritySchema.optional(),
   assigneeId: z.union([z.literal('unassigned'), uuidSchema]).optional(),
   search: z.string().trim().max(200).optional(),
+  sortBy: z.enum(['createdAt', 'title', 'status', 'priority', 'assignee', 'sla']).optional(),
+  sortDir: z.enum(['asc', 'desc']).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -87,6 +89,8 @@ export function createTicketsRouter(options: TicketsRouterOptions): Router {
           priority: query.priority,
           assigneeId: query.assigneeId,
           search: query.search,
+          sortBy: query.sortBy,
+          sortDir: query.sortDir,
         },
         {
           page: query.page,
