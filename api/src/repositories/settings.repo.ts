@@ -147,6 +147,31 @@ export async function updateOrgSlaPolicyWithHistory(
       [orgId, priority],
     );
     const prev = prevResult.rows[0];
+    if (
+      prev &&
+      prev.first_response_sla_minutes === input.firstResponseSlaMinutes &&
+      prev.resolution_sla_minutes === input.resolutionSlaMinutes
+    ) {
+      const existing = await client.query<RawPolicyRow>(
+        `SELECT org_id, priority, first_response_sla_minutes, resolution_sla_minutes, updated_at
+         FROM organization_sla_policies
+         WHERE org_id = $1 AND priority = $2`,
+        [orgId, priority],
+      );
+      await client.query('COMMIT');
+      const existingRow = existing.rows[0];
+      if (!existingRow) {
+        throw new Error('Failed to load existing SLA policy');
+      }
+      return {
+        orgId: existingRow.org_id,
+        priority: existingRow.priority,
+        firstResponseSlaMinutes: existingRow.first_response_sla_minutes,
+        resolutionSlaMinutes: existingRow.resolution_sla_minutes,
+        updatedAt: existingRow.updated_at,
+      };
+    }
+
     const fallback = DEFAULT_POLICIES[priority];
 
     const result = await client.query<RawPolicyRow>(

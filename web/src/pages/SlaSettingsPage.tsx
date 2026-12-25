@@ -148,6 +148,9 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
             <tbody>
               {policies.map((policy) => {
                 const draft = drafts[policy.priority];
+                const isDirty =
+                  Number(draft.firstResponseSlaMinutes) !== policy.firstResponseSlaMinutes ||
+                  Number(draft.resolutionSlaMinutes) !== policy.resolutionSlaMinutes;
                 return (
                   <tr key={policy.priority}>
                     <td>
@@ -183,7 +186,7 @@ export function SlaSettingsPage({ onBack }: SlaSettingsPageProps) {
                       <button
                         type="button"
                         className="btn"
-                        disabled={saving}
+                        disabled={saving || !isDirty}
                         onClick={() => {
                           setError(null);
                           setSavedNotice(null);
